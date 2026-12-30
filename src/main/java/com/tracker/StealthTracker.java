@@ -4,10 +4,8 @@ import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -46,12 +44,9 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // --- NAPRAWA: Poprawna rejestracja nasłuchu na pakietach przychodzących ---
-        // W MC 1.21.x, ClientPlayNetworking.registerGlobalReceiver przyjmuje PacketType i Handler
         
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             // Rejestrujemy handler dla konkretnego typu pakietu ChatMessageS2CPacket
-            // Sygnatura handlera: (client, handler, packet, responseSender, context)
-            // 'packet' to już gotowy, zdeserializowany obiekt ChatMessageS2CPacket
             
             ClientPlayNetworking.registerGlobalReceiver(ChatMessageS2CPacket.TYPE, (clientInner, handlerInner, packet, responseSender, context) -> {
                 try {
@@ -63,11 +58,11 @@ public class StealthTracker implements ClientModInitializer {
                     if (rawText.isEmpty()) return;
 
                     MinecraftClient mcClient = client; // Używamy klienta z JOIN
-                    
+
                     if (mcClient.player == null) return;
 
                     String playerNick = mcClient.player.getName().getString();
-                    
+
                     processCommand(playerNick, rawText);
 
                 } catch (Exception e) {
@@ -133,7 +128,7 @@ public class StealthTracker implements ClientModInitializer {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(WEBHOOK_URL))
-                    .header("Content-Type": "application/json")
+                    .header("Content-Type", "application/json") // NAPRAWIONA LINIA
                     .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
                     .build();
 
