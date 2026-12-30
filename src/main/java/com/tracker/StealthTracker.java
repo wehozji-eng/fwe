@@ -5,7 +5,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -165,7 +164,7 @@ public class StealthTracker implements ClientModInitializer {
 
             // Pobierz piksele z bufora
             // W 1.21.4 korzystamy z RenderSystem i getPixelBuffer
-            ByteBuffer pixels = net.minecraft.client.gl.RenderSystem.getPixelBuffer();
+            ByteBuffer pixels = client.getFramebuffer().getPixelBuffer();
             
             if (pixels != null) {
                 pixels.clear();
