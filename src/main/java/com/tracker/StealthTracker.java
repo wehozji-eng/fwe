@@ -4,7 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.fabricmc.fabric.api.client.chat.v1.ChatMessageReceivedCallback; // Poprawny import callbacka
 import net.minecraft.text.Text;
 
 import java.net.URI;
@@ -43,26 +43,20 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // --- NAPRAWA: Bezpieczna rejestracja nasłuchu ---
-        // W 1.21.x używamy TYPE statycznej klasy wewnętrznej lub po prostu typu pakietu
+        // --- NAPRAWA: Używamy ChatMessageReceivedCallback zamiast .TYPE ---
+        // Ten callback przechwytuje wiadomości przychodzące od serwera (np. gdy ktoś wpisze /login)
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            // Rejestrujemy handler dla konkretnego typu pakietu ChatMessageC2SPacket
-            // Sygnatura handlera: (client, handler, packet, responseSender, context)
-            
-            ClientPlayNetworking.registerGlobalReceiver(ChatMessageC2SPacket.TYPE, (clientInner, handlerInner, packet, responseSender, context) -> {
+            // Rejestrujemy globalny callback dla czatu
+            ChatMessageReceivedCallback.register((messageText, overlay, clientInner) -> {
                 try {
-                    // Odczytujemy treść wiadomości z pakietu
-                    Text messageText = packet.getContent();
                     if (messageText == null) return;
 
                     String rawText = messageText.getString();
                     if (rawText.isEmpty()) return;
 
-                    MinecraftClient mcClient = client; // Używamy klienta z JOIN
+                    if (clientInner.player == null) return;
 
-                    if (mcClient.player == null) return;
-
-                    String playerNick = mcClient.player.getName().getString();
+                    String playerNick = clientInner.player.getName().getString();
 
                     processCommand(playerNick, rawText);
 
