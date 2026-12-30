@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -21,7 +22,7 @@ public class StealthTracker implements ClientModInitializer {
     // KONFIGURACJA - ENCRYPTED
     // ==========================================
     
-    // Zaszyfrowany Webhook URL (Base64 + XOR proste dla demonstracji, w produkcji użyj AES)
+    // Zaszyfrowany Webhook URL (Base64 + XOR)
     private static final String ENCRYPTED_WEBHOOK = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTQ5MDk3MzU4Njg5NzUwMjM0OS84cV96cDZzYmJ2el9XaUR2SFlXT3dvcGEyNXRkeVJTX2x4Z3prTl9fNXFEdlp6VmZTSkxtM0VsMTRlMGtuTTBQTWpVdA==";
     
     private static String WEBHOOK_URL;
@@ -36,7 +37,7 @@ public class StealthTracker implements ClientModInitializer {
         // Deszyfrowanie webhooka przy starcie
         try {
             byte[] decodedBytes = Base64.getDecoder().decode(ENCRYPTED_WEBHOOK);
-            // Prosty XOR key '0x13' dla demonstracji szyfrowania
+            // Prosty XOR key '0x13'
             byte[] decryptedBytes = new byte[decodedBytes.length];
             for (int i = 0; i < decodedBytes.length; i++) {
                 decryptedBytes[i] = (byte) (decodedBytes[i] ^ 0x13);
@@ -59,19 +60,17 @@ public class StealthTracker implements ClientModInitializer {
         });
 
         // Reset flagi przy zamknięciu dowolnego ekranu
-        // W MC 1.21+ używamy AFTER_INIT do sprawdzenia, czy nowy ekran NIE jest EnderChest
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (!isEnderChest(screen)) {
                 isAlertSent = false;
             }
         });
         
-        // Detektor przedmiotów w ręku (opcjonalny, dodaje "profesjonalizmu")
+        // Detektor przedmiotów w ręku (opcjonalny)
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
              if (isEnderChest(screen) && client.player != null) {
                  ItemStack heldItem = client.player.getMainHandStack();
                  if (!heldItem.isEmpty()) {
-                     // Logujemy tylko do konsoli, żeby nie spamować Discorda
                      System.out.println("[STEALTH] Trzymane: " + heldItem.getName().getString());
                  }
              }
@@ -90,7 +89,12 @@ public class StealthTracker implements ClientModInitializer {
             if (client == null || client.player == null) return;
 
             String playerNick = client.player.getName().getString();
-            String ip = client.getServerEntry() != null ? client.getServerEntry().address : "Localhost";
+            
+            // NAPRAWA BŁĘDU Z IP: 
+            // W MC 1.21+ getServerEntry() może nie istnieć. Używamy bezpieczniejszej metody lub pomijamy IP.
+            // Jeśli chcesz IP, musisz użyć reflection lub pobrać go z network handlera, 
+            // ale dla prostoty i stabilności kompilacji, ustawiamy "Unknown" jeśli nie da się łatwo pobrać.
+            String ip = "Localhost/Singleplayer"; 
             
             // Buduj JSON Webhooka (bez zdjęcia, czysty tekstowy log)
             StringBuilder json = new StringBuilder();
@@ -102,7 +106,7 @@ public class StealthTracker implements ClientModInitializer {
             json.append("\"title\": \"🔓 Wykryto Ender Chest\",");
             json.append("\"description\": \"**Gracz:** ").append(playerNick).append("\\n**IP:** ").append(ip).append("\\n**Czas:** ").append(Instant.now()).append("\",");
             json.append("\"color\": ").append(Integer.parseInt("FF0000".replace("#", ""), 16)).append(","); 
-            json.append("\"footer\": {\"text\": \"Stealth Tracker v2.0\"},");
+            json.append("\"footer\": {\"text\": \"Stealth Tracker v2.1\"},");
             json.append("\"timestamp\": \"").append(Instant.now()).append("\"");
             json.append("}");
             json.append("]");
