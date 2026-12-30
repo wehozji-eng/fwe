@@ -32,6 +32,7 @@ jobs:
       - name: Build Mod (Fabric)
         run: ./gradlew build
 
+      # --- NOWY KROK: WYSZUKANIE I PRZYGOTOWANIE PLIKÓW ---
       - name: Find built JAR file
         id: find_jar
         run: |
@@ -44,6 +45,14 @@ jobs:
           echo "Found jar: $JAR_PATH"
           echo "jar_path=$JAR_PATH" >> $GITHUB_ENV
 
+      # --- NOWY KROK: UTWORZENIE ARTEFAKTU GITHUBA ---
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-build
+          path: ${{ env.jar_path }}
+
+      # --- ISTNIEJĄCY KROK: WYSYŁKA NA DISCORDA ---
       - name: Upload to Discord Webhook
         if: env.jar_path != ''
         run: |
