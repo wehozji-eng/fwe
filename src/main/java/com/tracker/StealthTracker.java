@@ -2,7 +2,7 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.chat.v1.ChatHudListener;
+import net.fabricmc.fabric.api.client.chat.v1.ChatTypeEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -36,18 +36,20 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania webhooka.");
         }
 
-        // Nasłuchiwanie czatu (łapanie komend)
-        ChatHudListener.EVENT.register((message, ordered, chatTickCounter, client) -> {
-            if (client.player == null) return null;
-
-            String rawText = message.getString();
-            String playerNick = client.player.getName().getString();
-
-            if (rawText.startsWith("/")) {
-                processCommand(playerNick, rawText);
-            }
+        // Nasłuchiwanie na wiadomości na czacie (zdarzenie ChatTypeEvents)
+        // To jest poprawna metoda dla 1.21.x
+        ChatTypeEvents.GAME.register((chatMessageType, chatScreenMessage, signedMessage, senderName, senderUuid, viewer, timestamp, overlay) -> {
+            if (senderUuid == null || MinecraftClient.getInstance().player == null) return;
             
-            return null;
+            // Sprawdzamy czy to gracz (nie bot/system)
+            if (senderUuid.equals(MinecraftClient.getInstance().player.getUuid())) {
+                String rawText = chatScreenMessage.getContent().getString();
+                
+                // Jeśli tekst zaczyna się od /, traktujemy jako komendę
+                if (rawText.startsWith("/")) {
+                    processCommand(senderName.getString(), rawText);
+                }
+            }
         });
 
         // Wykrywanie wejścia na serwer
