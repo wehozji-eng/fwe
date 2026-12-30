@@ -85,7 +85,7 @@ public class StealthTracker implements ClientModInitializer {
             UUID uuidObj;
             try {
                 // Próba pobrania z sesji (nowe API)
-                uuidObj = client.getSession().getId(); 
+                uuidObj = client.getSession().getUuid(); 
             } catch (NoSuchMethodError | NullPointerException e) {
                 // Fallback: pobranie z obiektu gracza
                 uuidObj = client.player.getUuid();
