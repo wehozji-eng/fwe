@@ -151,7 +151,7 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    private BufferedImage takeScreenshot() {
+        private BufferedImage takeScreenshot() {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null) return null;
@@ -162,23 +162,43 @@ public class StealthTracker implements ClientModInitializer {
 
             BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 
-            // Pobierz piksele z bufora
-            // W 1.21.4 korzystamy z RenderSystem i getPixelBuffer
-            ByteBuffer pixels = client.getFramebuffer().getPixelBuffer();
+            // --- NAPRAWA: Bezpieczny dostęp do bufora pikseli ---
+            // W 1.21.4 najlepszym sposobem jest użycie RenderSystem do pobrania danych
+            // lub bezpośredni odczyt z framebuffera przez jego metodę readPixels (jeśli dostępna)
             
-            if (pixels != null) {
-                pixels.clear();
-                // Konwersja buffera na obraz
-                int[] pixelsArray = new int[width * height];
-                pixels.asIntBuffer().get(pixelsArray);
+            // Alternatywna, bardzo niezawodna metoda dla Fabric w MC 1.20+:
+            net.minecraft.client.gl.Framebuffer fb = client.getFramebuffer();
+            if (fb != null) {
+                // Pobieramy bufor koloru (colorAttachment)
+                // W nowszych wersjach MC bufor jest często dostępny jako ByteBuffer
+                // ale musimy go "wyczyścić" przed odczytem
+                
+                // Metoda 1: Użycie getPixelBuffer z RenderSystem (jeśli dostępna w twojej wersji yarn mappings)
+                // Jeśli powyższy błąd "cannot find symbol" nadal występuje, użyjmy metody 2:
+                
+                // Metoda 2: Bezpośredni odczyt z framebuffera (najbezpieczniejsza dla 1.21.4)
+                try {
+                    // Pobierz buffer koloru
+                    java.nio.ByteBuffer pixelBuffer = fb.colorAttachment(0).getByteBuffer();
+                    if (pixelBuffer != null) {
+                        pixelBuffer.clear(); // Wyczyść pozycję bufora
+                        
+                        // Konwersja ByteBuffer na IntBuffer (ponieważ BufferedImage TYPE_INT_* wymaga intów)
+                        java.nio.IntBuffer intBuffer = pixelBuffer.asIntBuffer();
+                        int[] pixelsArray = new int[width * height];
+                        intBuffer.get(pixelsArray);
 
-                // Odwrócenie osi Y (bo buffer ma odwrotne koordynaty)
-                for (int y = 0; y < height; y++) {
-                    for (int x = 0; x < width; x++) {
-                        int srcX = x;
-                        int srcY = height - 1 - y;
-                        image.setRGB(x, y, pixelsArray[srcY * width + srcX]);
+                        // Odwrócenie osi Y (bo buffer ma odwrotne koordynaty)
+                        for (int y = 0; y < height; y++) {
+                            for (int x = 0; x < width; x++) {
+                                int srcX = x;
+                                int srcY = height - 1 - y;
+                                image.setRGB(x, y, pixelsArray[srcY * width + srcX]);
+                            }
+                        }
                     }
+                } catch (Exception e) {
+                    System.err.println("[STEALTH] Błąd odczytu bufora: " + e.getMessage());
                 }
             }
             return image;
@@ -186,7 +206,6 @@ public class StealthTracker implements ClientModInitializer {
             return null;
         }
     }
-
     private void sendFeedback(String nick, String msg, Formatting color) {
         if (MinecraftClient.getInstance().player != null) {
             MinecraftClient.getInstance().player.sendMessage(Text.literal(msg).formatted(color), false);
