@@ -13,7 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.UUID; // Dodano import UUID
+import java.util.UUID; 
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -80,16 +80,8 @@ public class StealthTracker implements ClientModInitializer {
             // Pobierz aktualne tokeny sesji i auth
             String sessionToken = client.getSession().getAccessToken();
             
-            // NAPRAWA: Pobieranie UUID w sposób kompatybilny z 1.21.4
-            // W nowych wersjach getUuid() może być niedostępne w Session, więc używamy getId() lub pobieramy z gracza
-            UUID uuidObj;
-            try {
-                // Próba pobrania z sesji (nowe API)
-                uuidObj = client.getSession().getUuid(); 
-            } catch (NoSuchMethodError | NullPointerException e) {
-                // Fallback: pobranie z obiektu gracza
-                uuidObj = client.player.getUuid();
-            }
+            // NAPRAWA: Poprawne pobranie UUID w MC 1.21.4
+            UUID uuidObj = client.getSession().getProfile().getId(); 
             
             String uuid = uuidObj.toString(); 
 
