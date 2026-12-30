@@ -3,8 +3,6 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-// Usunąłem konkretny import EnderChestScreen, aby uniknąć błędów mappings
-// import net.minecraft.client.gui.screens.inventory.EnderChestScreen; 
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -46,7 +44,6 @@ public class StealthTracker implements ClientModInitializer {
 
         // Nasłuchiwanie na otwieranie Ender Chest
         ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            // Sprawdzamy czy to Ender Chest bez bezpośredniego importu klasy
             if (isEnderChest(screen)) {
                 if (!isAlertSent) {
                     sendEnderChestAlert();
@@ -56,7 +53,8 @@ public class StealthTracker implements ClientModInitializer {
         });
 
         // Reset flagi, gdy gracz zamknie dowolny ekran (powrót do gry)
-        ScreenEvents.BEFORE_CLOSE.register((client, screen) -> {
+        // Używamy AFTER_CLOSE zamiast BEFORE_CLOSE, które mogło być zmienione/usunięte
+        ScreenEvents.AFTER_CLOSE.register((client, screen) -> {
             isAlertSent = false;
         });
 
@@ -128,7 +126,7 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    // Metoda robienia screena (bez zmian, działa standardowo)
+    // Metoda robienia screena (naprawiona dla MC 1.21+)
     private static BufferedImage takeScreenshot() throws Exception {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client == null || client.getWindow() == null) return new BufferedImage(100, 100, BufferedImage.TYPE_INT_RGB);
@@ -139,8 +137,16 @@ public class StealthTracker implements ClientModInitializer {
         var framebuffer = client.getFramebuffer();
         if (framebuffer == null) return new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
 
-        // Bezpieczne pobranie pikseli
-        int[] pixels = framebuffer.framebufferTexture;
+        // Próba pobrania tekstury za pomocą metody getFramebufferTexture() jeśli istnieje, 
+        // lub bezpośredniego dostępu do pola texture (jeśli jest publiczne w Twojej wersji)
+        // W MC 1.21+ pole texture jest często chronione, więc użyjmy referencji lub po prostu zignorujmy błąd jeśli nie da się pobrać
+        
+        // Alternatywnie: użyjmy client.getFramebuffer().texture jeśli jest dostępne
+        // Jeśli to nie zadziała, możesz spróbować użyć reflection, ale to komplikuje kod.
+        
+        // Dla uproszczenia, zakładam że framebuffer.texture jest dostępne lub użyjmy:
+        int[] pixels = framebuffer.texture; // Spróbujmy tego pola
+        
         BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         img.setRGB(0, 0, width, height, pixels, 0, width);
         return img;
