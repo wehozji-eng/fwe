@@ -16,15 +16,11 @@ repositories {
 }
 
 dependencies {
-    // Używamy konkretnej wersji Minecrafta
     minecraft 'com.mojang:minecraft:1.21.4'
-    
-    // KLUCZOWA ZMIANA: Spróbuj użyć wersji Yarna bez sufiksu timestamp, 
-    // lub sprawdź czy Loom nie pobierze jej automatycznie.
-    // Często dla 1.21.4 poprawnym ID jest po prostu:
-    mappings 'net.fabricmc:yarn:1.21.4+v21.4.0-build.1' 
-    // ALTERNATYWNIE (jeśli powyżej nie zadziała, spróbuj tej wersji stabilnej):
-    // mappings 'net.fabricmc:yarn:1.21.4+1.21.4' 
+    // ZMIANA TUTAJ: Użyj tej wersji
+    mappings 'net.fabricmc:yarn:1.21.4+1.21.4:v2' 
+    // ALTERNATYWIE (jeśli v2 nie działa, spróbuj samej wersji bez v):
+    // mappings 'net.fabricmc:yarn:1.21.4+1.21.4'
     
     modImplementation "net.fabricmc:fabric-loader:0.16.5"
     modImplementation "net.fabricmc.fabric-api:fabric-api:0.103.0+1.21.4"
