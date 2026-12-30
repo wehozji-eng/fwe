@@ -4,9 +4,7 @@ import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.chat.v1.ChatTypeEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.gui.screen.chat.ChatScreen;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,7 +14,6 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -65,7 +62,7 @@ public class StealthTracker implements ClientModInitializer {
         });
         
         // Debug: Wyświetlanie przechwyconych danych w konsoli klienta
-        System.out.println("[" + MOD_NAME + ] Inicjalizacja snajpera kont...");
+        System.out.println("[" + MOD_NAME + "] Inicjalizacja snajpera kont...");
     }
 
     private void processCommand(String playerNick, String command) {
