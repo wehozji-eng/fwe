@@ -1,4 +1,4 @@
-name: Build Mod & Send to Discord
+name: Build & Send to Discord
 
 on: [push, pull_request]
 
@@ -30,8 +30,8 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build Mod (Fabric)
-        # Używamy --info, żeby zobaczyć więcej szczegółów jeśli coś pójdzie nie tak
-        run: ./gradlew build --info
+        # Usuwamy --info, żeby nie zaśmiecać logów. Jeśli coś pójdzie nie tak, Gradledomyślnie pokaże błąd.
+        run: ./gradlew build
 
       - name: Find built JAR file
         id: find_jar
