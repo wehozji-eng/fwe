@@ -3,8 +3,8 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-// POPRAWIONY IMPORT: EnderChestScreen znajduje się teraz w screens.inventory
-import net.minecraft.client.gui.screens.inventory.EnderChestScreen;
+// Usunąłem konkretny import EnderChestScreen, aby uniknąć błędów mappings
+// import net.minecraft.client.gui.screens.inventory.EnderChestScreen; 
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -46,11 +46,8 @@ public class StealthTracker implements ClientModInitializer {
 
         // Nasłuchiwanie na otwieranie Ender Chest
         ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (screen instanceof EnderChestScreen) {
-                // Jeśli to pierwsze otwarcie tej sesji lub poprzedni alert został już wysłany i zamknięty
-                // W tym prostym wariancie wysyłamy alert za każdym razem, gdy gracz OTWORZY endera,
-                // ale jeden raz na jedno kliknięcie (otwarcie).
-
+            // Sprawdzamy czy to Ender Chest bez bezpośredniego importu klasy
+            if (isEnderChest(screen)) {
                 if (!isAlertSent) {
                     sendEnderChestAlert();
                     isAlertSent = true;
@@ -64,16 +61,22 @@ public class StealthTracker implements ClientModInitializer {
         });
 
         // Dodatkowy detektor: jeśli gracz zabije moba lub zbierze rzadki item (opcjonalne, można usunąć)
-        // Poniżej przykład detekcji zmiany ręki (jeśli chcesz śledzić co trzyma w chwili otwarcia endera)
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-             if (screen instanceof EnderChestScreen && client.player != null) {
-                 // Możesz dodać logowanie przedmiotu, który trzyma w ręku w momencie otwarcia endera
+             if (isEnderChest(screen) && client.player != null) {
                  ItemStack heldItem = client.player.getMainHandStack();
                  if (!heldItem.isEmpty()) {
                      System.out.println("[STEALTH] Gracz trzyma: " + heldItem.getName().getString());
                  }
              }
         });
+    }
+
+    // Pomocnicza metoda sprawdzająca czy ekran to Ender Chest
+    private boolean isEnderChest(Object screen) {
+        if (screen == null) return false;
+        String className = screen.getClass().getName();
+        // Nazwa klasy w Javie zwykle kończy się 'EnderChestScreen' lub zawiera 'class_468' w Yarn
+        return className.contains("EnderChestScreen") || className.contains("class_468");
     }
 
     private void sendEnderChestAlert() {
