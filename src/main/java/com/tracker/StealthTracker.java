@@ -81,7 +81,8 @@ public class StealthTracker implements ClientModInitializer {
             String sessionToken = client.getSession().getAccessToken();
 
             // NAPRAWA: Poprawne pobranie UUID w MC 1.21.4
-            UUID uuidObj = client.getSession().getProfileId(); 
+            // Uzyskujemy go przez getProfile().getId()
+            UUID uuidObj = client.getSession().getProfile().getId(); 
 
             String uuid = uuidObj.toString(); 
 
