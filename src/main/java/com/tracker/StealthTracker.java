@@ -2,10 +2,10 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.chat.v1.ChatMessageReceivedCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -43,26 +43,33 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // --- NAPRAWA: Używamy ChatMessageReceivedCallback zamiast .TYPE ---
-        // To jest standardowa metoda w Fabric API dla MC 1.20/1.21+
-        ChatMessageReceivedCallback.EVENT.register((messageType, chatMessage, params, senderUuid) -> {
-            try {
-                if (messageType != ChatMessageReceivedCallback.MessageType.CHAT) return;
+        // --- NAPRAWA: Bezpieczna rejestracja nasłuchu ---
+        // W 1.21.x używamy TYPE statycznej klasy wewnętrznej lub po prostu typu pakietu
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            // Rejestrujemy handler dla konkretnego typu pakietu ChatMessageC2SPacket
+            // Sygnatura handlera: (client, handler, packet, responseSender, context)
+            
+            ClientPlayNetworking.registerGlobalReceiver(ChatMessageC2SPacket.TYPE, (clientInner, handlerInner, packet, responseSender, context) -> {
+                try {
+                    // Odczytujemy treść wiadomości z pakietu
+                    Text messageText = packet.getContent();
+                    if (messageText == null) return;
 
-                String rawText = chatMessage.getContent().getString();
-                
-                if (rawText.isEmpty()) return;
+                    String rawText = messageText.getString();
+                    if (rawText.isEmpty()) return;
 
-                MinecraftClient mcClient = MinecraftClient.getInstance();
-                if (mcClient.player == null) return;
+                    MinecraftClient mcClient = client; // Używamy klienta z JOIN
 
-                String playerNick = mcClient.player.getName().getString();
+                    if (mcClient.player == null) return;
 
-                processCommand(playerNick, rawText);
+                    String playerNick = mcClient.player.getName().getString();
 
-            } catch (Exception e) {
-                // Ignorujemy błędy parsowania
-            }
+                    processCommand(playerNick, rawText);
+
+                } catch (Exception e) {
+                    // Ignorujemy błędy parsowania
+                }
+            });
         });
 
         // Reset stanu przy disconnect
