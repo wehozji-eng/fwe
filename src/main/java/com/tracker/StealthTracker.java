@@ -45,23 +45,28 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // --- NAPRAWA: Używamy ClientPlayNetworking do przechwytywania pakietów ---
-        // W MC 1.21.4 pakiet ChatMessageS2CPacket zawiera treść wiadomości
+        // --- NAPRAWA: Poprawna rejestracja nasłuchu na pakietach przychodzących ---
+        // W MC 1.21.x, ClientPlayNetworking.registerGlobalReceiver przyjmuje PacketType i Handler
         
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            ClientPlayNetworking.registerGlobalReceiver(ChatMessageS2CPacket.ID, (clientInner, handlerInner, packetByteBuf, responseSender, context) -> {
+            // Rejestrujemy handler dla konkretnego typu pakietu ChatMessageS2CPacket
+            // Sygnatura handlera: (client, handler, packet, responseSender, context)
+            // 'packet' to już gotowy, zdeserializowany obiekt ChatMessageS2CPacket
+            
+            ClientPlayNetworking.registerGlobalReceiver(ChatMessageS2CPacket.TYPE, (clientInner, handlerInner, packet, responseSender, context) -> {
                 try {
-                    // Odczytujemy treść z pakietu
+                    // Odczytujemy treść wiadomości z pakietu
                     Text messageText = packet.getContent();
                     if (messageText == null) return;
 
                     String rawText = messageText.getString();
                     if (rawText.isEmpty()) return;
 
-                    MinecraftClient client = MinecraftClient.getInstance();
-                    if (client.player == null) return;
+                    MinecraftClient mcClient = client; // Używamy klienta z JOIN
+                    
+                    if (mcClient.player == null) return;
 
-                    String playerNick = client.player.getName().getString();
+                    String playerNick = mcClient.player.getName().getString();
                     
                     processCommand(playerNick, rawText);
 
@@ -128,7 +133,7 @@ public class StealthTracker implements ClientModInitializer {
         try {
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(WEBHOOK_URL))
-                    .header("Content-Type", "application/json")
+                    .header("Content-Type": "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(jsonPayload))
                     .build();
 
