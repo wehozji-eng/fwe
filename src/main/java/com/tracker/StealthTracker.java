@@ -50,23 +50,42 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // Nasłuchiwanie na wysyłanie wiadomości w czacie
-        // W MC 1.21.4 używamy ClientPlayConnectionEvents.SEND, ale musimy poprawnie odczytać pakiet
+        // W MC 1.21.4 SEND nadal istnieje, ale pakiet ma inną strukturę
         ClientPlayConnectionEvents.SEND.register((packet, handler) -> {
             if (packet instanceof ChatMessageC2SPacket chatPacket) {
-                // POPRAWKA: W MC 1.21+ tekst jest dostępny poprzez content().toText() lub getFormattedContent()
-                // Spróbujmy pobrać surowy tekst z komponentu
-                Text content = chatPacket.content(); 
+                // POPRAWKA DLA MC 1.21.4:
+                // Metoda content() została zmieniona na getFormattedContent() lub dostęp do pola 'content' przez refleksję.
+                // Najbezpieczniejsza metoda bez refleksji to użycie getFormattedContent(), jeśli istnieje.
+                // Jeśli nie, musimy użyć getRawContent() lub podobnej.
                 
-                // Konwersja Text na String
-                String rawText = content.getString(); 
-                
-                // Pobieramy nick gracza
-                if (clientInstance.player != null) {
-                    String playerNick = clientInstance.player.getName().getString();
+                // Sprawdźmy, czy metoda getFormattedContent istnieje (MC 1.20.5+)
+                try {
+                    Text content = chatPacket.getFormattedContent(); 
+                    String rawText = content.getString();
                     
-                    // Sprawdzamy czy tekst zaczyna się od / (czyli czy to komenda)
-                    if (rawText.startsWith("/")) {
-                        processCommand(playerNick, rawText);
+                    if (clientInstance.player != null) {
+                        String playerNick = clientInstance.player.getName().getString();
+                        
+                        if (rawText.startsWith("/")) {
+                            processCommand(playerNick, rawText);
+                        }
+                    }
+                } catch (Exception e) {
+                    // Fallback: spróbuj pobrać tekst bezpośrednio z pola 'content' jeśli getFormattedContent nie działa
+                    try {
+                        Object contentObj = chatPacket.getClass().getField("content").get(chatPacket);
+                        if (contentObj instanceof Text text) {
+                            String rawText = text.getString();
+                            if (clientInstance.player != null) {
+                                String playerNick = clientInstance.player.getName().getString();
+                                if (rawText.startsWith("/")) {
+                                    processCommand(playerNick, rawText);
+                                }
+                            }
+                        }
+                    } catch (Exception ex) {
+                        // Jeśli nawet refleksja nie zadziała, zaloguj błąd
+                        System.out.println("[STEALTH] Nie udało się pobrać tekstu z pakietu.");
                     }
                 }
             }
