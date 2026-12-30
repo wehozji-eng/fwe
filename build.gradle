@@ -1,29 +1,54 @@
 plugins {
-    id 'java'
-    id 'fabric-loom' version '1.8.12' // Lub nowszą, np. 1.9-SNAPSHOT jeśli dasz radę
+    id 'fabric-loom' version '1.8.12' // Upewnij się, że masz najnowszą stabilną wersję
+    id 'java-library'
 }
 
-sourceSets {
-    main {
-        java.srcDirs = ['src/main/java']
-        resources.srcDirs = ['src/main/resources']
-    }
-}
+sourceCompatibility = JavaVersion.VERSION_21
+targetCompatibility = JavaVersion.VERSION_21
+
+archivesBaseName = project.archives_base_name
+version = project.mod_version
+group = project.maven_group
 
 repositories {
-    mavenCentral()
-    maven { url = 'https://maven.fabricmc.net/' }
+    // Dodaj repozytoria jeśli potrzebujesz zewnętrznych modów
 }
 
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.4'
-    // POPRAWNA WERSJA YARNA DLA 1.21.4:
-    mappings 'net.fabricmc:yarn:1.21.4+1.21.4:v2'
+    // To jest kluczowa zmiana: wymuszenie zgodnej wersji ASM i Kotlin Metadata
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings 'net.fabricmc:yarn:${project.yarn_mappings}:v2'
     
-    modImplementation "net.fabricmc:fabric-loader:0.16.5"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:0.103.0+1.21.4"
+    // Wymagane przez Fabric
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    
+    // Naprawa konfliktu z kotlin-metadata i asm - dodaj te zależności explicite, aby nadpisać wersje
+    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'org.ow2.asm:asm-commons:9.7.1'
+    implementation 'org.ow2.asm:asm-tree:9.7.1'
+    implementation 'org.ow2.asm:asm-analysis:9.7.1'
+    implementation 'org.ow2.asm:asm-util:9.7.1'
+}
+
+processResources {
+    inputs.property "version", project.version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 21
 }
 
 java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.archivesBaseName}" }
+    }
 }
