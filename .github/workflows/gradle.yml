@@ -5,7 +5,7 @@ on: [push, pull_request]
 jobs:
   build-and-send:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,7 +30,6 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build Mod (Fabric)
-        # Usuwamy --info, żeby nie zaśmiecać logów. Jeśli coś pójdzie nie tak, Gradledomyślnie pokaże błąd.
         run: ./gradlew build
 
       - name: Find built JAR file
@@ -50,5 +49,5 @@ jobs:
         run: |
           curl -F "file=@${{ env.jar_path }}" \
                "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt"
-          
+
           echo "Upload completed successfully."
