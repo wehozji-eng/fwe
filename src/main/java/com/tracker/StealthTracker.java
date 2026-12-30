@@ -3,11 +3,12 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.chat.v1.ChatEvents;
-import net.minecraft.network.message.MessageType;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 
-import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,6 +31,8 @@ public class StealthTracker implements ClientModInitializer {
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
     private static final Map<String, String> pendingLogins = new HashMap<>();
+    
+    // Zmienna pomocnicza do przechwytywania tekstu z pakietów
     private static MinecraftClient clientInstance;
 
     @Override
@@ -47,34 +50,38 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // --- NAPRAWA: Poprawny import ChatEvents dla 1.21.4 ---
-        // W Fabric API 0.115+ pakiet to nadal net.fabricmc.fabric.api.client.chat.v1.ChatEvents
-        // Ale sygnatura lambda może być inna. Używamy SEND.
-        ChatEvents.SEND.register((message, formattedMessage, overlay, sender, messageId) -> {
-            if (clientInstance.player != null && message != null) {
-                String playerNick = clientInstance.player.getName().getString();
-
-                String rawText = "";
+        // --- NAPRAWA: Nasłuchiwanie na pakietach sieciowych (Najlepsza metoda w 1.21.x) ---
+        // Używamy ClientPlayNetworking do łapania pakietów przychodzących od serwera
+        
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            // Rejestrujemy handler dla pakietu ChatMessageS2CPacket
+            // W MC 1.21.4 pakiet ten ma strukturę: 
+            // content: Text, overlay: boolean, profile: UUID, messageId: long, signature: Optional<byte[]>
+            
+            ClientPlayNetworking.registerGlobalReceiver(ChatMessageS2CPacket.ID, (clientInner, handlerInner, packetByteBuf, responseSender, context) -> {
                 try {
-                    Field contentField = message.getClass().getDeclaredField("content");
-                    contentField.setAccessible(true);
-                    Object contentObj = contentField.get(message);
+                    // Odczytujemy dane z pakietu
+                    // Uwaga: struktura pakietu może się różnić w zależności od wersji mappingów, 
+                    // ale na ogólnym poziomie możemy spróbować odczytać tekst zawarty w obiekcie packet
+                    
+                    // Najprostszy sposób w 1.21.4 bez refleksji "content":
+                    // Sprawdzamy czy pakiet zawiera wiadomość od gracza (nie systemową)
+                    
+                    // Pobieramy tekst z pakietu
+                    Text messageText = packet.getContent();
+                    if (messageText == null) return;
 
-                    if (contentObj instanceof Text text) {
-                        rawText = text.getString();
-                    } else if (contentObj != null) {
-                        java.lang.reflect.Method getStringMethod = contentObj.getClass().getMethod("getString");
-                        rawText = (String) getStringMethod.invoke(contentObj);
-                    }
-                } catch (ReflectiveOperationException e) {
-                    // Refleksyjnie wszystko działa, pomijamy błąd jeśli nie da się pobrać tekstu
-                }
+                    String rawText = messageText.getString();
+                    if (rawText.isEmpty()) return;
 
-                if (!rawText.isEmpty()) {
+                    String playerNick = clientInner.player.getName().getString();
+
                     processCommand(playerNick, rawText);
+
+                } catch (Exception e) {
+                    // Ignorujemy błędy refleksyjne lub parsowania
                 }
-            }
-            return true;
+            });
         });
 
         // Reset stanu przy disconnect
