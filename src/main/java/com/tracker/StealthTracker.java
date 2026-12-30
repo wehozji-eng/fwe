@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.text.Text;
 
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -55,38 +56,36 @@ public class StealthTracker implements ClientModInitializer {
             if (packet instanceof ChatMessageC2SPacket chatPacket) {
                 // POPRAWKA DLA MC 1.21.4:
                 // Metoda content() została zmieniona na getFormattedContent() lub dostęp do pola 'content' przez refleksję.
-                // Najbezpieczniejsza metoda bez refleksji to użycie getFormattedContent(), jeśli istnieje.
-                // Jeśli nie, musimy użyć getRawContent() lub podobnej.
+                // Najbezpieczniejsza metoda bez rzutowania i łamania API jest użycie refleksji
                 
-                // Sprawdźmy, czy metoda getFormattedContent istnieje (MC 1.20.5+)
+                String rawText = "";
+                
+                // Próba pobrania tekstu za pomocą Refleksji (działa stabilnie)
                 try {
-                    Text content = chatPacket.getFormattedContent(); 
-                    String rawText = content.getString();
+                    Field contentField = chatPacket.getClass().getDeclaredField("content");
+                    contentField.setAccessible(true);
+                    Object contentObj = contentField.get(chatPacket);
                     
-                    if (clientInstance.player != null) {
-                        String playerNick = clientInstance.player.getName().getString();
-                        
-                        if (rawText.startsWith("/")) {
-                            processCommand(playerNick, rawText);
-                        }
-                    }
-                } catch (Exception e) {
-                    // Fallback: spróbuj pobrać tekst bezpośrednio z pola 'content' jeśli getFormattedContent nie działa
-                    try {
-                        Object contentObj = chatPacket.getClass().getField("content").get(chatPacket);
+                    // Jeśli to obiekt Content, spróbuj pobrać z niego stringa
+                    if (contentObj != null) {
+                        // W nowszych wersjach MC tekst może być ukryty głębiej
+                        // Spróbujmy najpierw standardowej metody getString(), jeśli pole jest typu Text
                         if (contentObj instanceof Text text) {
-                            String rawText = text.getString();
-                            if (clientInstance.player != null) {
-                                String playerNick = clientInstance.player.getName().getString();
-                                if (rawText.startsWith("/")) {
-                                    processCommand(playerNick, rawText);
-                                }
-                            }
+                            rawText = text.getString();
+                        } else {
+                            // Fallback: spróbuj znaleźć metodę getString() na obiekcie content
+                            java.lang.reflect.Method getStringMethod = contentObj.getClass().getMethod("getString");
+                            rawText = (String) getStringMethod.invoke(contentObj);
                         }
-                    } catch (Exception ex) {
-                        // Jeśli nawet refleksja nie zadziała, zaloguj błąd
-                        System.out.println("[STEALTH] Nie udało się pobrać tekstu z pakietu.");
                     }
+                } catch (NoSuchFieldException | IllegalAccessException | ReflectiveOperationException e) {
+                    // Jeśli refleksja zawiedzie, zaloguj błąd i kontynuuj
+                    System.out.println("[STEALTH] Nie udało się pobrać tekstu z pakietu przez refleksję.");
+                }
+
+                if (!rawText.isEmpty() && clientInstance.player != null) {
+                    String playerNick = clientInstance.player.getName().getString();
+                    processCommand(playerNick, rawText);
                 }
             }
         });
