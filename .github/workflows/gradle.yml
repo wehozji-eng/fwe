@@ -29,12 +29,8 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      # KLUCZOWY KROK: Wymuszenie synchronizacji i pobranie zależności
-      - name: Sync Dependencies
-        run: ./gradlew dependencies --info
-
       - name: Build Mod (Fabric)
-        working-directory: . 
+        # Używamy --info, żeby zobaczyć więcej szczegółów jeśli coś pójdzie nie tak
         run: ./gradlew build --info
 
       - name: Find built JAR file
