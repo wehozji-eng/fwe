@@ -29,8 +29,7 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      # KLUCZOWY KROK: Synchronizacja projektu przed budowaniem
-      # To wymusza pobranie wszystkich zależności i konwersję mappings
+      # KLUCZOWY KROK: Wymuszenie synchronizacji i pobranie zależności
       - name: Sync Dependencies
         run: ./gradlew dependencies --info
 
