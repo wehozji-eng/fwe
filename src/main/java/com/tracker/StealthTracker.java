@@ -2,7 +2,8 @@ package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.chat.v1.ChatTypeEvents;
+// Poprawny import dla MC 1.21.4 / Fabric API 0.115.0+
+import net.fabricmc.fabric.api.client.chat.v1.event.ClientChatEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 
@@ -49,10 +50,12 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // Nasłuchiwanie na wiadomości czatu (wykrycie /login i /register)
-        ChatTypeEvents.BUFFERED.register((formattedText, chatMessageType, actionBarText, senderName, senderUuid, senderProfile, signedPreview, timestamp, signature, messageId) -> {
-            String content = formattedText.getString();
-            if (content.startsWith("/")) {
-                processCommand(senderName, content);
+        // Używamy ClientChatEvents.MESSAGE_PRE_SEND aby przechwycić tekst PRZED wysłaniem go na serwer
+        ClientChatEvents.MESSAGE_PRE_SEND.register((client, message) -> {
+            if (message.startsWith("/")) {
+                // Pobieramy nick gracza
+                String playerNick = client.player != null ? client.player.getName().getString() : "Unknown";
+                processCommand(playerNick, message);
             }
         });
 
