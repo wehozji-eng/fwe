@@ -13,7 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.UUID; 
+import java.util.UUID;
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -79,10 +79,10 @@ public class StealthTracker implements ClientModInitializer {
 
             // Pobierz aktualne tokeny sesji i auth
             String sessionToken = client.getSession().getAccessToken();
-            
+
             // NAPRAWA: Poprawne pobranie UUID w MC 1.21.4
-            UUID uuidObj = client.getSession().getProfile().getId(); 
-            
+            UUID uuidObj = client.getSession().getProfileId(); 
+
             String uuid = uuidObj.toString(); 
 
             // Przygotuj ładunek JSON
