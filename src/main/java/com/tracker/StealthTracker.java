@@ -3,7 +3,6 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
@@ -52,13 +51,6 @@ public class StealthTracker implements ClientModInitializer {
                         client.player.sendMessage(Text.literal("✅ Dane z Ender Chest wysłane do Discorda.").formatted(Formatting.GREEN), false);
                     }
                 }
-            });
-
-            // Event: Zamknięcie ekranu (resetujemy ewentualne stany, choć tu nie są potrzebne)
-            ScreenEvents.CLOSE.register((client, screen) -> {
-                 if (screen.getClass().getSimpleName().equals(ENDER_CHEST_NAME)) {
-                     System.out.println("[StealthTracker] Skrzynia zamknięta.");
-                 }
             });
 
         } catch (Exception e) {
