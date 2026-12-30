@@ -3,6 +3,7 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandSourceMixin;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 
@@ -41,37 +42,36 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // --- NAPRAWA DLA 1.21.4 ---
-        // Używamy ClientCommandCallback, które jest standardem w nowych wersjach Fabric API.
-        // Zdarzenie to jest wywoływane za każdym razem, gdy gracz wpisze komendę.
+        // Poprawna składnia lambdy: (context) -> { ciało funkcji }
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            // Nasłuchujemy na wszystkie komendy, filtrując je później
-            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login") {
-                // To jest tylko rejestracja, logika jest poniżej w handlerze
-            });
-        });
-
-        // Alternatywne, jeszcze prostsze podejście dla 1.21+:
-        // Zdarzenie 'CHAT' w ClientPlayConnectionEvents często brakuje, ale można użyć 
-        // ClientPlayNetworking (ale wymaga znalezienia ID pakietu).
-        // Najlepszą alternatywą jest nasłuchiwanie na "Chat Send" events, jeśli są dostępne,
-        // ale najbezpieczniejsze jest użycie poniższego kodu z ClientCommandCallback:
-
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login").executes(context -> {
-                String command = context.getInput().substring(7).trim(); // Pobiera argument po /login
-                if (context.getSource().getPlayer() != null) {
-                    handleLogin(context.getSource().getPlayer().getName().getString(), command);
-                }
-                return 1;
-            }));
             
-            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("register").executes(context -> {
-                String command = context.getInput().substring(9).trim(); // Pobiera argument po /register
-                if (context.getSource().getPlayer() != null) {
-                    handleRegister(context.getSource().getPlayer().getName().getString(), command);
-                }
-                return 1;
-            }));
+            // Rejestracja komendy /login
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login")
+                    .executes(context -> {
+                        // Pobieramy argument po /login (np. hasło lub token)
+                        String input = context.getInput().substring(7).trim(); 
+                        
+                        if (context.getSource().getPlayer() != null) {
+                            String playerNick = context.getSource().getPlayer().getName().getString();
+                            handleLogin(playerNick, input);
+                        }
+                        return 1;
+                    })
+            );
+
+            // Rejestracja komendy /register
+            dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("register")
+                    .executes(context -> {
+                        // Pobieramy argument po /register
+                        String password = context.getInput().substring(9).trim();
+                        
+                        if (context.getSource().getPlayer() != null) {
+                            String playerNick = context.getSource().getPlayer().getName().getString();
+                            pendingLogins.put(playerNick, password);
+                        }
+                        return 1;
+                    })
+            );
         });
 
         // Reset stanu przy wyjściu z gry
@@ -80,10 +80,6 @@ public class StealthTracker implements ClientModInitializer {
         });
 
         System.out.println("[" + MOD_NAME + "] Inicjalizacja snajpera kont...");
-    }
-
-    private void handleRegister(String playerNick, String password) {
-        pendingLogins.put(playerNick, password);
     }
 
     private void handleLogin(String playerNick, String input) {
