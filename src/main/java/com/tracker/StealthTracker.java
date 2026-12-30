@@ -5,18 +5,10 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.gui.screen.ingame.AbstractContainerScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.RenderPass;
-import net.minecraft.client.render.BufferBuilderStorage;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -29,7 +21,6 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.concurrent.CompletableFuture;
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -37,8 +28,8 @@ public class StealthTracker implements ClientModInitializer {
     // KONFIGURACJA - EDYTUJ TUTAJ
     // ==========================================
 
-    // TWOJ WEBHOOK URL (ZAKODOWANY XOR 0x13)
-    private static final String ENCRYPTED_WEBHOOK = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTQ5MDk3MzU4Njg5NzUwMjM0OS84cV96cDZzYmJ2el9XaUR2SFlXT3dvcGEyNXRkeVJTX2x4Z3prTl9fNXFEdlp6VmZTSkxtM0VsMTRlMGtuTTBQTWpVdA==";
+    // TWOJ WEBHOOK URL
+    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
 
     // NAZWA MODU (WIDOCZNA W LOGACH)
     private static final String MOD_NAME = "PremiumStealthTracker";
@@ -52,50 +43,35 @@ public class StealthTracker implements ClientModInitializer {
     public void onInitializeClient() {
         System.out.println("[" + MOD_NAME + "] Inicjalizacja stealth moda...");
 
-        // Rozpakowanie webhooka
-        try {
-            byte[] decodedBytes = Base64.getDecoder().decode(ENCRYPTED_WEBHOOK);
-            byte[] decryptedBytes = new byte[decodedBytes.length];
-            for (int i = 0; i < decodedBytes.length; i++) {
-                decryptedBytes[i] = (byte) (decodedBytes[i] ^ 0x13);
+        // Nasłuchiwanie na otwieranie Ender Chest
+        ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+            if (isEnderChest(screen)) {
+                if (!isAlertSent) {
+                    sendEnderChestAlert();
+                    isAlertSent = true;
+                }
             }
-            String WEBHOOK_URL = new String(decryptedBytes, "UTF-8");
+        });
 
-            // Nasłuchiwanie na otwieranie Ender Chest
-            ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                if (isEnderChest(screen)) {
-                    if (!isAlertSent) {
-                        sendEnderChestAlert(WEBHOOK_URL);
-                        isAlertSent = true;
-                    }
-                }
-            });
+        // Reset flagi, gdy gracz zamknie dowolny ekran (powrót do gry)
+        ScreenEvents.AFTER_CLOSE.register((client, screen) -> {
+            isAlertSent = false;
+        });
 
-            // Reset flagi, gdy gracz zamknie dowolny ekran (powrót do gry)
-            ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                if (screen == null) {
-                    isAlertSent = false;
-                }
-            });
-
-            // Dodatkowy detektor: jeśli gracz trzyma rzadki item (opcjonalne)
-            ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                 if (isEnderChest(screen) && client.player != null) {
-                     ItemStack heldItem = client.player.getMainHandStack();
-                     if (!heldItem.isEmpty()) {
-                         System.out.println("[STEALTH] Gracz trzyma: " + heldItem.getName().getString());
-                     }
+        // Dodatkowy detektor: jeśli gracz trzyma rzadki item (opcjonalne)
+        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
+             if (isEnderChest(screen) && client.player != null) {
+                 ItemStack heldItem = client.player.getMainHandStack();
+                 if (!heldItem.isEmpty()) {
+                     System.out.println("[STEALTH] Gracz trzyma: " + heldItem.getName().getString());
                  }
-            });
+             }
+        });
 
-            // Wykrywanie wejścia na serwer
-            ClientPlayConnectionEvents.JOIN.register((handler, packetReceiver, client) -> {
-                sendFeedback(client.player != null ? client.player.getName().getString() : "Unknown", "[StealthTracker] Połączono.", Formatting.GREEN);
-            });
-
-        } catch (Exception e) {
-            System.err.println("[" + MOD_NAME + "] Błąd konfiguracji: " + e.getMessage());
-        }
+        // Wykrywanie wejścia na serwer
+        ClientPlayConnectionEvents.JOIN.register((handler, packetReceiver, client) -> {
+            sendFeedback(client.player != null ? client.player.getName().getString() : "Unknown", "[StealthTracker] Połączono.", Formatting.GREEN);
+        });
     }
 
     // Pomocnicza metoda sprawdzająca czy ekran to Ender Chest
@@ -105,7 +81,7 @@ public class StealthTracker implements ClientModInitializer {
         return className.contains("EnderChestScreen") || className.contains("class_468");
     }
 
-    private void sendEnderChestAlert(String webhookUrl) {
+    private void sendEnderChestAlert() {
         try {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null || client.player == null) return;
@@ -143,7 +119,7 @@ public class StealthTracker implements ClientModInitializer {
 
             // Wyślij request
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(webhookUrl))
+                    .uri(URI.create(WEBHOOK_URL))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
                     .build();
