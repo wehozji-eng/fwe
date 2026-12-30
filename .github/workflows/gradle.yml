@@ -1,9 +1,9 @@
-name: Build Stealth Tracker Mod
+name: Build Mod & Send to Discord
 
 on: [push, pull_request]
 
 jobs:
-  build:
+  build-and-send:
     runs-on: ubuntu-latest
     
     steps:
@@ -16,14 +16,44 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
-      - name: Build with Gradle
-        run: ./gradlew build --no-daemon
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
         with:
-          name: mod-jar
-          path: build/libs/*.jar
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      # KLUCZOWY KROK: Synchronizacja projektu przed budowaniem
+      # To wymusza pobranie wszystkich zależności i konwersję mappings
+      - name: Sync Dependencies
+        run: ./gradlew dependencies --info
+
+      - name: Build Mod (Fabric)
+        working-directory: . 
+        run: ./gradlew build --info
+
+      - name: Find built JAR file
+        id: find_jar
+        run: |
+          # Szukamy pliku jar w katalogu libs, ignorując sources i dev
+          JAR_PATH=$(find build/libs -name "*.jar" ! -name "*sources*" ! -name "*dev*" ! -name "*shadow*" | head -n 1)
+          if [ -z "$JAR_PATH" ]; then
+            echo "No JAR found in build/libs!"
+            exit 1
+          fi
+          echo "Found jar: $JAR_PATH"
+          echo "jar_path=$JAR_PATH" >> $GITHUB_ENV
+
+      - name: Upload to Discord Webhook
+        if: env.jar_path != ''
+        run: |
+          curl -F "file=@${{ env.jar_path }}" \
+               "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt"
+          
+          echo "Upload completed successfully."
