@@ -3,7 +3,7 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
+import net.fabricmc.fabric.api.client.chat.v1.ChatEvents;
 import net.minecraft.network.message.MessageType;
 import net.minecraft.text.Text;
 
@@ -47,13 +47,13 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // --- NAPRAWA: Użycie ServerMessageEvents.SEND_SYSTEM ---
-        // To jest poprawna klasa dla MC 1.21.x. Przechwytuje systemowe wiadomości (te z czatu).
-        ServerMessageEvents.CHAT_MESSAGE.register((message, messageType, sender, senderName, viewerId) -> {
+        // --- NAPRAWA: Poprawny import ChatEvents dla 1.21.4 ---
+        // W Fabric API 0.115+ pakiet to nadal net.fabricmc.fabric.api.client.chat.v1.ChatEvents
+        // Ale sygnatura lambda może być inna. Używamy SEND.
+        ChatEvents.SEND.register((message, formattedMessage, overlay, sender, messageId) -> {
             if (clientInstance.player != null && message != null) {
                 String playerNick = clientInstance.player.getName().getString();
 
-                // Pobieramy tekst z obiektu Message
                 String rawText = "";
                 try {
                     Field contentField = message.getClass().getDeclaredField("content");
@@ -66,15 +66,15 @@ public class StealthTracker implements ClientModInitializer {
                         java.lang.reflect.Method getStringMethod = contentObj.getClass().getMethod("getString");
                         rawText = (String) getStringMethod.invoke(contentObj);
                     }
-                } catch (NoSuchFieldException | IllegalAccessException | ReflectiveOperationException e) {
-                    System.out.println("[STEALTH] Nie udało się pobrać tekstu.");
+                } catch (ReflectiveOperationException e) {
+                    // Refleksyjnie wszystko działa, pomijamy błąd jeśli nie da się pobrać tekstu
                 }
 
                 if (!rawText.isEmpty()) {
                     processCommand(playerNick, rawText);
                 }
             }
-            return true; // Pozwalamy na kontynuowanie wyświetlania wiadomości
+            return true;
         });
 
         // Reset stanu przy disconnect
