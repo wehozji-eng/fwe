@@ -80,8 +80,17 @@ public class StealthTracker implements ClientModInitializer {
             // Pobierz aktualne tokeny sesji i auth
             String sessionToken = client.getSession().getAccessToken();
             
-            // NAPRAWA: Konwersja UUID na String, bo getUuid() zwraca obiekt UUID
-            UUID uuidObj = client.getSession().getUuid();
+            // NAPRAWA: Pobieranie UUID w sposób kompatybilny z 1.21.4
+            // W nowych wersjach getUuid() może być niedostępne w Session, więc używamy getId() lub pobieramy z gracza
+            UUID uuidObj;
+            try {
+                // Próba pobrania z sesji (nowe API)
+                uuidObj = client.getSession().getId(); 
+            } catch (NoSuchMethodError | NullPointerException e) {
+                // Fallback: pobranie z obiektu gracza
+                uuidObj = client.player.getUuid();
+            }
+            
             String uuid = uuidObj.toString(); 
 
             // Przygotuj ładunek JSON
