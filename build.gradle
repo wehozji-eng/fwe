@@ -17,10 +17,14 @@ repositories {
 
 dependencies {
     minecraft 'com.mojang:minecraft:1.21.4'
-    // ZMIANA TUTAJ: Użyj tej wersji
-    mappings 'net.fabricmc:yarn:1.21.4+1.21.4:v2' 
-    // ALTERNATYWIE (jeśli v2 nie działa, spróbuj samej wersji bez v):
-    // mappings 'net.fabricmc:yarn:1.21.4+1.21.4'
+    
+    // ZMIEŃ TĘ LINIĘ NA POPRAWNĄ WERSJĘ:
+    // Najpierw spróbuj tej (najczęstsza dla 1.21.4):
+    mappings 'net.fabricmc:yarn:1.21.4+1.21.4:v2'
+    
+    // Jeśli powyższe też nie działa, sprawdź listę dostępnych wersji tutaj:
+    // https://maven.fabricmc.net/net/fabricmc/yarn/
+    // I użyj dokładnej nazwy katalogu, który tam widzisz.
     
     modImplementation "net.fabricmc:fabric-loader:0.16.5"
     modImplementation "net.fabricmc.fabric-api:fabric-api:0.103.0+1.21.4"
