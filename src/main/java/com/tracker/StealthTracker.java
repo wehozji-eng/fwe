@@ -5,7 +5,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.client.gui.screen.ingame.ChestScreenHandler;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -20,7 +19,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.concurrent.CompletableFuture;
 
 public class StealthTracker implements ClientModInitializer {
 
@@ -67,7 +65,7 @@ public class StealthTracker implements ClientModInitializer {
                 isAlertSent = false;
             });
 
-            // Dodatkowy detektor: jeśli gracz zabije moba lub zbierze rzadki item (opcjonalne, można usunąć)
+            // Dodatkowy detektor: jeśli gracz trzyma rzadki item (opcjonalne, można usunąć)
             ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
                  if (isEnderChest(screen) && client.player != null) {
                      ItemStack heldItem = client.player.getMainHandStack();
