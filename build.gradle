@@ -1,7 +1,6 @@
 plugins {
     id 'java'
-    // Zmieniono na stabilną wersję kompatybilną z Gradle 8.5
-    id 'fabric-loom' version '1.8.12' 
+    id 'fabric-loom' version '1.8.12' // Lub nowsza dostępna, np. 1.9-SNAPSHOT jeśli dasz radę zaktualizować Gradle do 8.11+
 }
 
 sourceSets {
