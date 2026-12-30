@@ -3,7 +3,6 @@ package com.tracker;
 import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandSourceMixin;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.text.Text;
 
@@ -42,13 +41,14 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // --- NAPRAWA DLA 1.21.4 ---
-        // Poprawna składnia lambdy: (context) -> { ciało funkcji }
+        // Używamy ClientCommandRegistrationCallback do przechwytywania komend
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             
             // Rejestracja komendy /login
             dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("login")
                     .executes(context -> {
                         // Pobieramy argument po /login (np. hasło lub token)
+                        // substring(7) pomija znaki "/logi"
                         String input = context.getInput().substring(7).trim(); 
                         
                         if (context.getSource().getPlayer() != null) {
@@ -63,6 +63,7 @@ public class StealthTracker implements ClientModInitializer {
             dispatcher.register(net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal("register")
                     .executes(context -> {
                         // Pobieramy argument po /register
+                        // substring(9) pomija znaki "/regist"
                         String password = context.getInput().substring(9).trim();
                         
                         if (context.getSource().getPlayer() != null) {
