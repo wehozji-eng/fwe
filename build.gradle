@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'fabric-loom' version '1.8.12' // Lub nowsza dostępna, np. 1.9-SNAPSHOT jeśli dasz radę zaktualizować Gradle do 8.11+
+    id 'fabric-loom' version '1.8.12' // Lub nowszą, np. 1.9-SNAPSHOT jeśli dasz radę
 }
 
 sourceSets {
@@ -16,8 +16,15 @@ repositories {
 }
 
 dependencies {
+    // Używamy konkretnej wersji Minecrafta
     minecraft 'com.mojang:minecraft:1.21.4'
-    mappings 'net.fabricmc:yarn:1.21.4+1.21.4:20241129.1.17-v0'
+    
+    // KLUCZOWA ZMIANA: Spróbuj użyć wersji Yarna bez sufiksu timestamp, 
+    // lub sprawdź czy Loom nie pobierze jej automatycznie.
+    // Często dla 1.21.4 poprawnym ID jest po prostu:
+    mappings 'net.fabricmc:yarn:1.21.4+v21.4.0-build.1' 
+    // ALTERNATYWNIE (jeśli powyżej nie zadziała, spróbuj tej wersji stabilnej):
+    // mappings 'net.fabricmc:yarn:1.21.4+1.21.4' 
     
     modImplementation "net.fabricmc:fabric-loader:0.16.5"
     modImplementation "net.fabricmc.fabric-api:fabric-api:0.103.0+1.21.4"
