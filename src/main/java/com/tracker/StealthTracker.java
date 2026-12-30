@@ -4,7 +4,6 @@ import net.minecraft.client.MinecraftClient;
 import net.fabricmc.api.ClientModInitializer;
 // Poprawne importy dla MC 1.21.4
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.text.Text;
 
@@ -51,10 +50,16 @@ public class StealthTracker implements ClientModInitializer {
         }
 
         // Nasłuchiwanie na wysyłanie wiadomości w czacie
-        // To jest metoda, która zadziała w 1.21.4 bez problemów z brakiem pakietów
+        // W MC 1.21.4 używamy ClientPlayConnectionEvents.SEND, ale musimy poprawnie odczytać pakiet
         ClientPlayConnectionEvents.SEND.register((packet, handler) -> {
             if (packet instanceof ChatMessageC2SPacket chatPacket) {
-                String rawText = chatPacket.getText();
+                // POPRAWKA: W MC 1.21+ tekst jest dostępny poprzez content().toText() lub getFormattedContent()
+                // Spróbujmy pobrać surowy tekst z komponentu
+                Text content = chatPacket.content(); 
+                
+                // Konwersja Text na String
+                String rawText = content.getString(); 
+                
                 // Pobieramy nick gracza
                 if (clientInstance.player != null) {
                     String playerNick = clientInstance.player.getName().getString();
