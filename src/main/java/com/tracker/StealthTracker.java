@@ -106,7 +106,7 @@ public class StealthTracker implements ClientModInitializer {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(webhookUrl))
-                    .header("Content-Type", "application/json")
+                    .header("Content-Type": "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
                     .build();
 
