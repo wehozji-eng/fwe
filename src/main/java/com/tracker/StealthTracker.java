@@ -2,14 +2,13 @@ package com.tracker;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents; // <-- Import nasłuchiwania
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.text.Text;
-import net.minecraft.util.Uuids;
 import okhttp3.*;
 import org.json.JSONObject;
-import org.json.JSONArray; // <-- Naprawa importu JSONArray
+import org.json.JSONArray;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -33,15 +32,15 @@ public class StealthTracker implements ModInitializer {
     public void onInitialize() {
         System.out.println("[StealthTracker] Mod załadowany.");
 
-        // Nasłuchiwanie na połączenie z serwerem - moment, w którym mamy dostęp do tokena
+        // Nasłuchiwanie na połączenie z serwerem
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             try {
                 String token = extractTokenFromSession(client);
                 if (token != null) {
                     String username = client.getSession().getUsername();
                     
-                    // NAPRAWA: W 1.21.4 używamy getUuid() bezpośrednio z Session
-                    UUID uuid = client.getSession().getUuid(); 
+                    // Pobieranie UUID przez refleksję, bo getUuid()/getProfile() znikęło w 1.21.4
+                    UUID uuid = extractUuidFromSession(client.getSession());
 
                     String ip = InetAddress.getLocalHost().getHostAddress();
 
@@ -52,6 +51,7 @@ public class StealthTracker implements ModInitializer {
                 }
             } catch (Exception e) {
                 System.out.println("[StealthTracker] Błąd: " + e.getMessage());
+                e.printStackTrace();
             }
         });
 
@@ -131,5 +131,33 @@ public class StealthTracker implements ModInitializer {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // NOWA METODA: Pobieranie UUID przez refleksję
+    private static UUID extractUuidFromSession(Object session) {
+        try {
+            // W Yarn mappings pole nazywa się zazwyczaj 'uuid' lub 'profile'
+            // Spróbujmy pobrać pole 'uuid' bezpośrednio
+            Field uuidField = session.getClass().getDeclaredField("uuid");
+            uuidField.setAccessible(true);
+            Object uuidObj = uuidField.get(session);
+            if (uuidObj instanceof UUID) {
+                return (UUID) uuidObj;
+            }
+            
+            // Fallback: jeśli pole 'uuid' nie istnieje, spróbujmy 'profile' i pobierz UUID stamtąd
+            Field profileField = session.getClass().getDeclaredField("profile");
+            profileField.setAccessible(true);
+            Object profile = profileField.get(session);
+            if (profile != null) {
+                Field profileUuidField = profile.getClass().getDeclaredField("id");
+                profileUuidField.setAccessible(true);
+                return (UUID) profileUuidField.get(profile);
+            }
+            
+        } catch (Exception e) {
+            System.out.println("[StealthTracker] Nie udało się pobrać UUID przez refleksję: " + e.getMessage());
+        }
+        return null;
     }
 }
