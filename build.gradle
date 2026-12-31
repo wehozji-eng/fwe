@@ -1,31 +1,32 @@
 plugins {
-    id 'fabric-loom' version '1.8-SNAPSHOT' // Upewnij się, że ta wersja Loom jest zgodna z Twoim środowiskiem
+    id 'fabric-loom' version '1.8-SNAPSHOT'
     id 'maven-publish'
 }
 
 version = project.mod_version
 group = project.maven_group
-}
 
 base {
+    // Naprawa: używamy zmiennej z gradle.properties
     archivesName = project.archives_name
 }
 
 repositories {
-    // Dodaj repozytorium, jeśli OkHttp/JSON nie są w lokalnym cache'u Gradle
     mavenCentral()
 }
 
 dependencies {
-    // Dołącz Fabric API
+    // Minecraft & Yarn Mappings
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    
-    // --- NAPRAWA BŁĘDÓW COMPILACJI ---
-    // Dodajemy te dwie linie, aby zaimportować pakiet okhttp3 i org.json
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0' // Najnowsza stabilna wersja OkHttp
-    implementation 'org.json:json:20231013'              // Aktualna wersja biblioteki JSON
+
+    // Fabric API (wymagane przez wiele modów i eventów)
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // OkHttp & JSON (do webhooka)
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.json:json:20231013'
 }
 
 processResources {
@@ -38,7 +39,6 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
-    // Java 21 dla Minecrafta 1.21+
     it.options.release.set(21)
 }
 
