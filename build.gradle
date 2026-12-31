@@ -8,13 +8,17 @@ version = project.mod_version
 group = project.maven_group
 
 dependencies {
+    // To już masz
     modImplementation "net.fabricmc:fabric-loader:${project.loaderVersion}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    
+
     shadow 'com.squareup.okhttp3:okhttp:4.12.0'
     shadow 'org.json:json:20231013'
-}
 
+    // DODAJ TĘ LINIĘ:
+    minecraft "net.minecraft:minecraft:${project.minecraft_version}"
+}
+    
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") {
