@@ -7,7 +7,6 @@ version = project.mod_version
 group = project.maven_group
 
 base {
-    // Naprawa: używamy zmiennej 'archives_base_name' zdefiniowanej w gradle.properties
     archivesName = project.archives_base_name
 }
 
@@ -16,17 +15,10 @@ repositories {
 }
 
 dependencies {
-    // Minecraft & Yarn Mappings
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-
-    // Fabric API (wymagane przez wiele modów i eventów)
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-
-    // OkHttp & JSON (do webhooka)
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    implementation 'org.json:json:20231013'
 }
 
 processResources {
