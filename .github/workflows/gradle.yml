@@ -35,12 +35,14 @@ jobs:
       - name: Find built JAR file
         id: find_jar
         run: |
+          # Szukamy pliku jar w katalogu libs, ignorując sources i dev
           JAR_PATH=$(find build/libs -name "*.jar" ! -name "*sources*" ! -name "*dev*" ! -name "*shadow*" | head -n 1)
           if [ -z "$JAR_PATH" ]; then
-            echo "No JAR found in build/libs!"
+            echo "::error::No JAR found in build/libs!"
             exit 1
           fi
           echo "Found jar: $JAR_PATH"
+          # Poprawna metoda ustawienia zmiennej dla kolejnych kroków w GHA
           echo "jar_path=$JAR_PATH" >> $GITHUB_ENV
 
       - name: Upload Artifact
