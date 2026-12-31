@@ -7,8 +7,8 @@ version = project.mod_version
 group = project.maven_group
 
 base {
-    // Naprawa: używamy zmiennej z gradle.properties
-    archivesName = project.archives_name
+    // Naprawa: używamy zmiennej 'archives_base_name' zdefiniowanej w gradle.properties
+    archivesName = project.archives_base_name
 }
 
 repositories {
