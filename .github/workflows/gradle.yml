@@ -32,32 +32,27 @@ jobs:
       - name: Build Mod (Fabric)
         run: ./gradlew build
 
-      # --- NAPRAWA BŁĘDU YAMLA ---
       - name: Find built JAR file
         id: find_jar
         run: |
-          # Szukamy pliku jar w katalogu libs, ignorując sources i dev
           JAR_PATH=$(find build/libs -name "*.jar" ! -name "*sources*" ! -name "*dev*" ! -name "*shadow*" | head -n 1)
           if [ -z "$JAR_PATH" ]; then
             echo "No JAR found in build/libs!"
             exit 1
           fi
           echo "Found jar: $JAR_PATH"
-          # Zapisujemy ścieżkę do zmiennej środowiskowej
           echo "jar_path=$JAR_PATH" >> $GITHUB_ENV
 
-      # --- WYSYŁKA ARTEFAKTU ---
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: mod-build
           path: ${{ env.jar_path }}
 
-      # --- WYSYŁKA NA DISCORD ---
       - name: Upload to Discord Webhook
         if: env.jar_path != ''
         run: |
           curl -F "file=@${{ env.jar_path }}" \
                "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt"
-
+          
           echo "Upload completed successfully."
