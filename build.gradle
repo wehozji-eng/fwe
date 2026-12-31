@@ -7,14 +7,10 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
-repositories {}
-
 dependencies {
-    // Minecraft & Fabric
     modImplementation "net.fabricmc:fabric-loader:${project.loaderVersion}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabricApiVersion}"
-
-    // Biblioteki zewnętrzne (shadowowane)
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    
     shadow 'com.squareup.okhttp3:okhttp:4.12.0'
     shadow 'org.json:json:20231013'
 }
@@ -38,14 +34,7 @@ jar {
     }
 }
 
-// Konfiguracja Shadow Jar
 shadowJar {
     configurations = [project.configurations.shadow]
     archiveClassifier.set('dev')
-}
-
-// Naprawa błędu z 'target': usuwamy starą linijkę target = tasks.shadowJar
-// i używamy domyślnej konfiguracji Loom, która automatycznie remapuje wynik Shadow Jar.
-remapJar {
-    // Nie ustawiamy tu targetu ręcznie – Loom zrobi to samo automatycznie!
 }
