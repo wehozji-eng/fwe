@@ -6,17 +6,26 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
+base {
+    archivesName = project.archives_base_name
+}
+
 repositories {
+    // Dodaj ten repozytorium dla OkHttp
     mavenCentral()
 }
 
 dependencies {
+    // Zmień te wersje na dokładne, jeśli masz starsze:
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
     
-    // Biblioteka HTTP do wysyłki na Webhooka
+    // KLUCZOWE: Upewnij się, że fabric_api_version odpowiada twojej wersji MC
+    // Dla 1.21.4 użyj: 0.115.0+1.21.4 lub nowszej
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Biblioteka HTTP - dodaj ją jako implementation, nie modImplementation
     implementation('com.squareup.okhttp3:okhttp:4.9.3') {
         exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
     }
