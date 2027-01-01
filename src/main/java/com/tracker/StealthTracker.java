@@ -37,7 +37,7 @@ public class StealthTracker implements ClientModInitializer {
             String playerName = session.getUsername();
             UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
 
-            // Pobieranie IP - bezpieczne dla różnych trybów gry
+            // Pobieranie IP - poprawione dla MC 1.21.4
             String ip = getSafeIP(client);
 
             // Budowanie JSON-a ręcznie (szybciej i bez błędów zależności)
@@ -77,8 +77,8 @@ public class StealthTracker implements ClientModInitializer {
         // Próba pobrania IP z połączenia sieciowego
         if (client.player != null && client.player.networkHandler != null) {
             try {
-                // Poprawiona metoda dla MC 1.21.4
-                String address = client.player.networkHandler.getRemoteAddress().toString();
+                // POPRAWIONA METODA DLA MC 1.21.4
+                String address = client.player.networkHandler.getConnection().getRemoteAddress().toString();
                 if (address != null && !address.isEmpty()) {
                     // Zwracamy tylko część IP, usuwając port i ewentualne prefiksy
                     return address.split("/")[0].split(":")[0]; 
