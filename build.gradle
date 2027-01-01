@@ -8,6 +8,7 @@ version = project.mod_version
 group = project.maven_group
 
 dependencies {
+    implementation 'net.minidev:json-smart:2.5.0'
     // To już masz
     modImplementation "net.fabricmc:fabric-loader:${project.loaderVersion}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
