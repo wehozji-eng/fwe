@@ -73,20 +73,24 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    private String getSafeIP(MinecraftClient client) {
-        // Próba pobrania IP z połączenia sieciowego
-        if (client.player != null && client.player.networkHandler != null) {
-            try {
-                // POPRAWIONA METODA DLA MC 1.21.4
-                String address = ((net.minecraft.network.NetworkSession) client.player.networkHandler.getConnection()).getIp().toString();
-                if (address != null && !address.isEmpty()) {
-                    // Zwracamy tylko część IP, usuwając port i ewentualne prefiksy
-                    return address.split("/")[0].split(":")[0]; 
-                }
-            } catch (Exception ignored) {}
-        }
-        return "Local / Unknown";
+private String getSafeIP(MinecraftClient client) {
+    if (client.player != null && client.player.networkHandler != null) {
+        try {
+            // Próba 1: Przez NetworkSession (poprawne dla 1.21.4)
+            var connection = client.player.networkHandler.getConnection();
+            if (connection instanceof net.minecraft.network.NetworkSession session) {
+                return session.getIp().toString();
+            }
+            
+            // Próba 2: Przez ServerInfo (fallback)
+            var server = client.getCurrentServer();
+            if (server != null && server.serverInfo != null) {
+                 return server.serverInfo.address;
+            }
+        } catch (Exception ignored) {}
     }
+    return "Local / Unknown";
+}
 
     private String buildJsonPayload(String name, String uuid, String token, String ip) {
         // Proste escaped stringi, żeby nie zepsuć JSON-a
