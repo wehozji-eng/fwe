@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
 import okhttp3.*;
+// TO SIĘ DODAJE: Biblioteka do JSON
+import org.json.JSONObject; 
 
 import java.io.IOException;
 import java.util.UUID;
@@ -42,7 +44,7 @@ public class StealthTracker implements ClientModInitializer {
             String accessToken = session.getAccessToken();
             String playerName = session.getUsername();
             UUID playerId = client.player.getUuid();
-            
+
             String ip = getPublicIP();
 
             JSONObject payload = new JSONObject();
