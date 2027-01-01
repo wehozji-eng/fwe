@@ -15,10 +15,11 @@ dependencies {
     shadow 'com.squareup.okhttp3:okhttp:4.12.0'
     shadow 'org.json:json:20231013'
 
-    // DODAJ TĘ LINIĘ:
+    // Dodane linie naprawiające błędy konfiguracji
     minecraft "net.minecraft:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.minecraft_version}+v${project.loaderVersion}:mapped"
 }
-    
+
 processResources {
     inputs.property "version", project.version
     filesMatching("fabric.mod.json") {
