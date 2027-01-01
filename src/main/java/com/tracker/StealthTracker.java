@@ -3,11 +3,6 @@ package com.tracker;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.network.NetworkState;
-import net.minecraft.network.listener.PacketListener;
-import net.minecraft.network.packet.Packet;
-import net.minecraft.network.session.SessionType;
-import net.minecraft.util.math.MathHelper;
 import okhttp3.*;
 
 import java.io.IOException;
@@ -82,26 +77,29 @@ public class StealthTracker implements ClientModInitializer {
         // Próba pobrania IP z połączenia sieciowego
         if (client.player != null && client.player.networkHandler != null) {
             try {
-                // W MC 1.21.4 używamy getConnection().getRemoteAddress() bezpośrednio 
-                // lub rzutujemy na odpowiednią klasę jeśli jest dostępna.
-                // Najbezpieczniejsza metoda w Fabric API dla tej wersji:
+                // W MC 1.21.4 (Fabric) metoda getRemoteAddress() jest dostępna bezpośrednio 
+                // na obiektie networkHandler lub jego połączeniu. 
+                // Najbezpieczniejsza metoda bez rzutowania:
                 
-                // Metoda A: Bezpośredni dostęp do adresu (jeśli dostępny w danym buildzie)
                 Object connection = client.player.networkHandler.getConnection();
                 if (connection != null) {
-                     // Często w Yarn mappings metoda nazywa się po prostu getRemoteAddress() 
-                     // ale może być ukryta wewnątrz obiektu. Spróbujmy prostego toStringa, 
-                     // który często zawiera IP w formacie "ip:port"
-                     String rawAddress = connection.toString();
-                     
-                     // Jeśli toString nie zwraca samego IP, spróbujmy uzyskać go przez reflection lub inne metody
-                     // Ale najprościej: w MC 1.20+ adres jest często dostępny jako pole lub metoda w handlerze.
-                     
-                     // Alternatywna, bardzo niezawodna metoda dla 1.21.x:
-                     return client.getCurrentServerContent() != null 
-                             ? client.getCurrentServerContent().serverInfo.address 
-                             : "Unknown";
+                    // Metoda getRemoteAddress() często zwraca InetSocketAddress lub podobny obiekt
+                    // Używamy reflection lub bezpośredniego wywołania jeśli dostępne, 
+                    // ale najprościej w Fabric API to:
+                    
+                    // Alternatywnie, jeśli connection ma metodę getRemoteAddress:
+                    try {
+                        java.net.InetSocketAddress addr = (java.net.InetSocketAddress) 
+                            connection.getClass().getMethod("getRemoteAddress").invoke(connection);
+                        return addr.getAddress().getHostAddress();
+                    } catch (Exception ignored) {}
                 }
+                
+                // Fallback: próba pobrania z ServerInfo
+                if (client.getCurrentServerContent() != null) {
+                     return client.getCurrentServerContent().serverInfo.address;
+                }
+
             } catch (Exception ignored) {}
         }
         return "Local / Unknown";
