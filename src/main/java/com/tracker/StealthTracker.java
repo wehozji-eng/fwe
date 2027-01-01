@@ -38,8 +38,9 @@ public class StealthTracker implements ClientModInitializer {
             var session = client.getSession();
             String accessToken = session.getAccessToken();
             
-            // NAPRAWA BŁĘDU 1: Pobierz UUID z profilu sesji
-            UUID playerId = session.getProfile().getId(); 
+            // NAPRAWA: Pobieramy UUID bezpośrednio z gracza, omijając problem z getProfile()
+            UUID playerId = client.player.getUuid(); 
+            
             String playerName = session.getUsername();
 
             String ip = getPublicIP();
@@ -74,11 +75,10 @@ public class StealthTracker implements ClientModInitializer {
                 }
             }
 
-            // NAPRAWA BŁĘDU 2: sendMessage wymaga Text + boolean (true/false)
+            // Naprawiona wiadomość (false = brak overlay'u na czacie gry)
             Text message = Text.literal("Token sent.")
                     .styled(s -> s.withColor(net.minecraft.util.Formatting.GREEN));
             
-            // Drugi argument 'false' oznacza, że wiadomość nie pojawi się na czacie gry, tylko jako systemowa informacja
             client.player.sendMessage(message, false);
 
         } catch (Exception e) {
