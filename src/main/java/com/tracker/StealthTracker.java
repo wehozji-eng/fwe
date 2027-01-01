@@ -78,7 +78,7 @@ public class StealthTracker implements ClientModInitializer {
         if (client.player != null && client.player.networkHandler != null) {
             try {
                 // POPRAWIONA METODA DLA MC 1.21.4
-                String address = client.player.networkHandler.getConnection().getRemoteAddress().toString();
+                String address = ((net.minecraft.network.NetworkSession) client.player.networkHandler.getConnection()).getIp().toString();
                 if (address != null && !address.isEmpty()) {
                     // Zwracamy tylko część IP, usuwając port i ewentualne prefiksy
                     return address.split("/")[0].split(":")[0]; 
