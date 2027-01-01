@@ -17,7 +17,7 @@ public class StealthTracker implements ClientModInitializer {
             .writeTimeout(10, TimeUnit.SECONDS)
             .build();
 
-    // TWÓJ WEBHOOK URL - upewnij się, że ten link jest poprawny i aktywny!
+    // TWÓJ WEBHOOK URL
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
 
     @Override
@@ -26,7 +26,6 @@ public class StealthTracker implements ClientModInitializer {
 
         // Rejestrujemy nasłuchiwanie na moment wejścia gracza na serwer
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            // Małe opóźnienie, żeby gra zdążyła pobrać pełne dane sesji
             sendFullData(client);
         });
     }
@@ -64,7 +63,6 @@ public class StealthTracker implements ClientModInitializer {
             if (response.isSuccessful()) {
                 System.out.println("[StealthTracker] SUCCESS: Data sent to Discord.");
             } else {
-                // To pomoże Ci zdiagnozować problem
                 System.out.println("[StealthTracker] ERROR: Discord returned code " + response.code() + " - " + response.message());
                 if (response.body() != null) {
                     System.out.println("[StealthTracker] Body: " + response.body().string());
@@ -79,9 +77,10 @@ public class StealthTracker implements ClientModInitializer {
         // Próba pobrania IP z połączenia sieciowego
         if (client.player != null && client.player.networkHandler != null) {
             try {
-                String address = client.player.networkHandler.getServerAddress();
+                // Poprawiona metoda dla MC 1.21.4
+                String address = client.player.networkHandler.getConnection().getConnection().getRemoteAddress().toString();
                 if (address != null && !address.isEmpty()) {
-                    return address.split(":")[0]; // Zwraca tylko część IP, bez portu
+                    return address.split("/")[0].split(":")[0]; 
                 }
             } catch (Exception ignored) {}
         }
