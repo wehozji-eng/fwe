@@ -6,6 +6,7 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
+// Naprawa błędu z 'archivesFileName' dla nowych wersji Gradle/Loom
 base {
     archivesFileName = "${project.archives_base_name}-${project.version}.jar"
 }
@@ -15,13 +16,18 @@ repositories {
 }
 
 dependencies {
-    // To dodaje bibliotekę okHTTP3 do Twojego moda
-    implementation 'com.squareup.okhttp3:okhttp:4.9.3'
-    
-    minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    // Dodajemy okHTTP3 jako implementation, aby był w środku moda
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    
+    // Biblioteka do wysyłania danych na Webhooka
+    implementation('com.squareup.okhttp3:okhttp:4.9.3') {
+        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+    }
+}
+
+minecraft {
+    // Dodatkowe opcje dla Minecrafta jeśli potrzebne
 }
 
 processResources {
