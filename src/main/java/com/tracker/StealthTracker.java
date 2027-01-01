@@ -78,8 +78,9 @@ public class StealthTracker implements ClientModInitializer {
         if (client.player != null && client.player.networkHandler != null) {
             try {
                 // Poprawiona metoda dla MC 1.21.4
-                String address = client.player.networkHandler.getConnection().getConnection().getRemoteAddress().toString();
+                String address = client.player.networkHandler.getRemoteAddress().toString();
                 if (address != null && !address.isEmpty()) {
+                    // Zwracamy tylko część IP, usuwając port i ewentualne prefiksy
                     return address.split("/")[0].split(":")[0]; 
                 }
             } catch (Exception ignored) {}
