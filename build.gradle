@@ -18,6 +18,8 @@ dependencies {
     // Naprawione zależności Minecraft i Mappings
     minecraft "net.minecraft:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:1.21.4+build.1:v2"
+
+    implementation 'org.json:json:20231013' // lub nowszą wersję
 }
 
 processResources {
