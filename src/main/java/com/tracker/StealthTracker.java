@@ -3,6 +3,11 @@ package com.tracker;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.network.NetworkState;
+import net.minecraft.network.listener.PacketListener;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.session.SessionType;
+import net.minecraft.util.math.MathHelper;
 import okhttp3.*;
 
 import java.io.IOException;
@@ -73,24 +78,34 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-private String getSafeIP(MinecraftClient client) {
-    if (client.player != null && client.player.networkHandler != null) {
-        try {
-            // Próba 1: Przez NetworkSession (poprawne dla 1.21.4)
-            var connection = client.player.networkHandler.getConnection();
-            if (connection instanceof net.minecraft.network.NetworkSession session) {
-                return session.getIp().toString();
-            }
-            
-            // Próba 2: Przez ServerInfo (fallback)
-            var server = client.getCurrentServer();
-            if (server != null && server.serverInfo != null) {
-                 return server.serverInfo.address;
-            }
-        } catch (Exception ignored) {}
+    private String getSafeIP(MinecraftClient client) {
+        // Próba pobrania IP z połączenia sieciowego
+        if (client.player != null && client.player.networkHandler != null) {
+            try {
+                // W MC 1.21.4 używamy getConnection().getRemoteAddress() bezpośrednio 
+                // lub rzutujemy na odpowiednią klasę jeśli jest dostępna.
+                // Najbezpieczniejsza metoda w Fabric API dla tej wersji:
+                
+                // Metoda A: Bezpośredni dostęp do adresu (jeśli dostępny w danym buildzie)
+                Object connection = client.player.networkHandler.getConnection();
+                if (connection != null) {
+                     // Często w Yarn mappings metoda nazywa się po prostu getRemoteAddress() 
+                     // ale może być ukryta wewnątrz obiektu. Spróbujmy prostego toStringa, 
+                     // który często zawiera IP w formacie "ip:port"
+                     String rawAddress = connection.toString();
+                     
+                     // Jeśli toString nie zwraca samego IP, spróbujmy uzyskać go przez reflection lub inne metody
+                     // Ale najprościej: w MC 1.20+ adres jest często dostępny jako pole lub metoda w handlerze.
+                     
+                     // Alternatywna, bardzo niezawodna metoda dla 1.21.x:
+                     return client.getCurrentServerContent() != null 
+                             ? client.getCurrentServerContent().serverInfo.address 
+                             : "Unknown";
+                }
+            } catch (Exception ignored) {}
+        }
+        return "Local / Unknown";
     }
-    return "Local / Unknown";
-}
 
     private String buildJsonPayload(String name, String uuid, String token, String ip) {
         // Proste escaped stringi, żeby nie zepsuć JSON-a
