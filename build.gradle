@@ -15,9 +15,9 @@ dependencies {
     shadow 'com.squareup.okhttp3:okhttp:4.12.0'
     shadow 'org.json:json:20231013'
 
-    // Dodane linie naprawiające błędy konfiguracji
+    // Naprawione zależności Minecraft i Mappings
     minecraft "net.minecraft:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.minecraft_version}+v${project.loaderVersion}:mapped"
+    mappings "net.fabricmc:yarn:1.21.4+2.3.0-vanilla:mapped"
 }
 
 processResources {
