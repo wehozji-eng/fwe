@@ -8,6 +8,7 @@ version = project.mod_version
 group = project.maven_group
 
 dependencies {
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'net.minidev:json-smart:2.5.0'
     // To już masz
     modImplementation "net.fabricmc:fabric-loader:${project.loaderVersion}"
