@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.8.12'
+    id 'fabric-loom' version '1.8.12' // Upewnij się, że ta wersja pasuje do Twojego MC
     id 'maven-publish'
 }
 
@@ -26,6 +26,9 @@ dependencies {
     implementation('com.squareup.okhttp3:okhttp:4.9.3') {
         exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
     }
+    
+    // NAPRAWA BŁĘDÓW KOTLINY:
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'
 }
 
 processResources {
