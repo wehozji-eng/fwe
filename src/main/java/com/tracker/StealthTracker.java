@@ -12,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 
 public class StealthTracker implements ClientModInitializer {
 
-    // Konfiguracja sieciowa - szybkie timeouty żeby nie blokować gry
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
@@ -24,9 +23,7 @@ public class StealthTracker implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Rejestrujemy nasłuchiwanie na moment wejścia gracza na serwer
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            // Małe opóźnienie żeby gra się stabilizowała
             try {
                 Thread.sleep(500); 
             } catch (InterruptedException e) {}
@@ -37,15 +34,19 @@ public class StealthTracker implements ClientModInitializer {
 
     private void sendFullData(MinecraftClient client) {
         try {
+            // Pobieranie danych sesji
             var session = client.getSession();
-            String accessToken = getSafeToken(session); // Używamy bezpiecznej metody pobierania
+            
+            // Bezpieczne pobieranie tokena za pomocą refleksji, aby ominąć problemy z pakietami
+            String accessToken = getSafeToken(session);
+            
             String playerName = session.getUsername();
             UUID playerId = client.player != null ? client.player.getUuid() : UUID.randomUUID();
 
-            // Pobieranie IP - metoda uniwersalna dla MC 1.21.4
+            // Pobieranie IP
             String ip = getSafeIP(client);
 
-            // Budowanie JSON-a ręcznie
+            // Budowanie JSON-a
             String jsonPayload = buildJsonPayload(playerName, playerId.toString(), accessToken, ip);
 
             makeRequest(jsonPayload);
@@ -56,16 +57,22 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    private String getSafeToken(net.minecraft.session.Session session) {
+    // Naprawiona metoda pobierania tokena bez odwoływania się do nieistniejącego pakietu
+    private String getSafeToken(Object sessionObj) {
         // Próba standardowa
-        String token = session.getAccessToken();
-        if (token != null && !token.isEmpty()) return token;
-
-        // Próba refleksyjna - kopię głębiej w strukturze klienta
         try {
-            java.lang.reflect.Field field = session.getClass().getDeclaredField("accessToken");
+            java.lang.reflect.Method method = sessionObj.getClass().getMethod("getAccessToken");
+            Object val = method.invoke(sessionObj);
+            if (val instanceof String && !((String) val).isEmpty()) {
+                return (String) val;
+            }
+        } catch (Exception ignored) {}
+
+        // Próba refleksyjna na polu
+        try {
+            java.lang.reflect.Field field = sessionObj.getClass().getDeclaredField("accessToken");
             field.setAccessible(true);
-            Object val = field.get(session);
+            Object val = field.get(sessionObj);
             if (val instanceof String) return (String) val;
         } catch (Exception ignored) {}
 
@@ -95,15 +102,11 @@ public class StealthTracker implements ClientModInitializer {
     }
 
     private String getSafeIP(MinecraftClient client) {
-        // Najbezpieczniejsza metoda: bezpośredni dostęp do gniazdka TCP przez handler sieciowy
         if (client.player != null && client.player.networkHandler != null) {
             try {
-                // Pobieramy obiekt Connection z NetworkHandler
                 Object connection = client.player.networkHandler.getConnection();
 
                 if (connection != null) {
-                    // Wywołujemy metodę getRemoteAddress() poprzez Refleksję,
-                    // co zadziała niezależnie od drobnych zmian w pakietach mojangowych
                     try {
                         java.lang.reflect.Method method = connection.getClass().getMethod("getRemoteAddress");
                         Object result = method.invoke(connection);
@@ -114,19 +117,15 @@ public class StealthTracker implements ClientModInitializer {
                                 return addr.getAddress().getHostAddress();
                             }
                         }
-                    } catch (NoSuchMethodException ignored) {
-                        // Jeśli metoda nie istnieje (bardzo rzadkie), przechodzimy dalej
-                    }
+                    } catch (NoSuchMethodException ignored) {}
                 }
             } catch (Exception ignored) {}
         }
 
-        // Fallback, jeśli powyższe zawiedzie
         return "Local / Unknown";
     }
 
     private String buildJsonPayload(String name, String uuid, String token, String ip) {
-        // Proste escaped stringi, żeby nie zepsuć JSON-a
         String safeName = escape(name);
         String safeToken = escape(token);
 
