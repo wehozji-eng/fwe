@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.8.12'
+    id 'fabric-loom' version '1.8.12' // Upewnij się, że masz tę wersję w pluginach repo
     id 'maven-publish'
     id 'com.github.johnrengelman.shadow' version '8.1.1'
 }
@@ -7,21 +7,28 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    // Dodaj repozytorium dla shadow pluginu, jeśli nie masz go globalnie
+    mavenCentral()
+}
+
 dependencies {
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    implementation 'net.minidev:json-smart:2.5.0'
-    // To już masz
+    // To jest już dodane przez loom, ale dla jasności zostawiamy zależność API
+    minecraft "net.minecraft:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+
+    // Mod Loader i Fabric API
     modImplementation "net.fabricmc:fabric-loader:${project.loaderVersion}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
+    // Shadow dependencies - te biblioteki zostaną wbudowane w finalny JAR
+    // Dzięki temu nie musisz ich mieć zainstalowanych na serwerze
     shadow 'com.squareup.okhttp3:okhttp:4.12.0'
     shadow 'org.json:json:20231013'
-
-    // Naprawione zależności Minecraft i Mappings
-    minecraft "net.minecraft:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:1.21.4+build.1:v2"
-
-    implementation 'org.json:json:20231013' // lub nowszą wersję
 }
 
 processResources {
@@ -33,8 +40,7 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.encoding = "UTF-8"
-    it.targetCompatibility = "21"
-    it.sourceCompatibility = "21"
+    it.release = 21 // Java 21 release flag zamiast source/target compatibility
 }
 
 jar {
@@ -43,7 +49,27 @@ jar {
     }
 }
 
+// Konfiguracja Shadow Jar
 shadowJar {
     configurations = [project.configurations.shadow]
-    archiveClassifier.set('dev')
+    archiveClassifier.set('dev') // Klasyfikator dev dla debugowania
+    // Reobfuscuj jar po nałożeniu shadow (ważne dla Fabric)
+    reobfFile = tasks.reobfJar.get() 
+}
+
+// Opcjonalnie: ustawienie klasyfikatora dla finalnego JARa bez 'dev'
+// tasks.named("jar").get().archiveClassifier.set("")
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {}
+}
+
+// Zależności wymagane przez Shadow Plugin
+configurations.configureEach {
+    exclude group: 'org.slf4j', module: 'slf4j-tight'
 }
